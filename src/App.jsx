@@ -1,0 +1,431 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import {
+  ArrowDownWideNarrow, ArrowLeft, ArrowRight, Check, ChevronDown, Clapperboard,
+  Clock3, Film, Heart, Languages, LogOut, Menu, MessageCircle, Moon, Search,
+  ShoppingCart, SlidersHorizontal, Sparkles, Star, Sun, Ticket, UserRound, X,
+} from 'lucide-react'
+import { movies, snacks, titleFor } from './data'
+import { useAuth, useCart, useFavorites, useLanguage, useTheme } from './contexts'
+import AppRouter from './router'
+import HomePage from './pages/HomePage'
+import AdminDashboard from './pages/AdminDashboard'
+import PasswordInput from './components/ui/PasswordInput'
+
+const words = {
+  ru: {
+    lineup: 'Афиша', sessions: 'Сеансы', admin: 'Админ', favorites: 'Избранное',
+    chooseSeats: 'Выберите места', screen: 'ЭКРАН', selected: 'Выбрано',
+    available: 'Свободно', occupied: 'Занято', add: 'Добавить в корзину',
+    cart: 'Ваш заказ', emptyCart: 'Пока нет билетов', snacks: 'Добавьте к заказу',
+    total: 'Итого', checkout: 'Оформить заказ', today: 'Сегодня', hall: 'Зал IMAX · 3',
+    ageLabel: 'Возраст', allAges: 'Любой возраст',
+    details: 'О фильме', duration: 'мин', rating: 'Рейтинг', movies: 'Фильмы',
+    search: 'Поиск фильмов...', all: 'Все жанры', sort: 'Сначала популярные',
+    noResults: 'По запросу', noResultsEnd: 'фильмов нет', reset: 'Сбросить фильтры',
+    catalogTitle: 'Сейчас в кино', catalogSub: 'Истории, которые хочется увидеть на большом экране.',
+    back: 'Назад к афише', book: 'Выбрать сеанс', login: 'Войти', register: 'Создать аккаунт',
+    email: 'Электронная почта', password: 'Пароль', name: 'Ваше имя', phone: 'Телефон',
+    pay: 'Оплатить заказ', success: 'Билеты забронированы!', successSub: 'Билет сохранён в вашем профиле.',
+    profile: 'Мой профиль', signOut: 'Выйти', favoritesTitle: 'Избранное',
+    emptyFavorites: 'Сохранённые фильмы появятся здесь.', browse: 'Посмотреть афишу',
+    adminTitle: 'Панель администратора', sales: 'Продажи за неделю', sold: 'Билетов продано',
+    activeMovies: 'Фильмов в афише', orders: 'Заказы', continue: 'Продолжить выбор',
+    remove: 'Убрать', minus: 'Уменьшить', plus: 'Увеличить', selectSeat: 'Выберите место на схеме',
+    promo: 'Хороший вечер начинается здесь', now: 'Сейчас в прокате', passwordHint: 'Минимум 8 символов',
+    passLength: 'Не менее 8 символов', passNumber: 'Одна цифра', passUpper: 'Заглавная буква',
+    cardName: 'Имя на карте', cardNumber: 'Номер карты', expiry: 'Срок действия',
+  },
+  kg: {
+    lineup: 'Афиша', sessions: 'Сеанстар', admin: 'Админ', favorites: 'Тандалмалар',
+    chooseSeats: 'Орун тандаңыз', screen: 'ЭКРАН', selected: 'Тандалды',
+    available: 'Бош', occupied: 'Бош эмес', add: 'Себетке кошуу',
+    cart: 'Буйрутмаңыз', emptyCart: 'Азырынча билет жок', snacks: 'Буйрутмага кошуңуз',
+    total: 'Жалпы', checkout: 'Буйрутманы бүтүрүү', today: 'Бүгүн', hall: 'IMAX зал · 3',
+    ageLabel: 'Жаш чеги', allAges: 'Бардык курак',
+    details: 'Фильм жөнүндө', duration: 'мүн', rating: 'Рейтинг', movies: 'Фильмдер',
+    search: 'Фильм издөө...', all: 'Бардык жанрлар', sort: 'Популярдуулугу боюнча',
+    noResults: 'Сурам боюнча', noResultsEnd: 'фильм табылган жок', reset: 'Чыпкаларды тазалоо',
+    catalogTitle: 'Азыр кинодо', catalogSub: 'Чоң экрандан көрүүгө татыктуу окуялар.',
+    back: 'Афишага кайтуу', book: 'Сеансты тандоо', login: 'Кирүү', register: 'Аккаунт түзүү',
+    email: 'Электрондук почта', password: 'Сыр сөз', name: 'Атыңыз', phone: 'Телефон',
+    pay: 'Төлөө', success: 'Билеттер брондолду!', successSub: 'Билет профилиңизде сакталды.',
+    profile: 'Менин профилим', signOut: 'Чыгуу', favoritesTitle: 'Тандалмалар',
+    emptyFavorites: 'Сакталган фильмдер бул жерде пайда болот.', browse: 'Афишаны көрүү',
+    adminTitle: 'Администратор панели', sales: 'Аптадагы сатуулар', sold: 'Сатылган билеттер',
+    activeMovies: 'Афишадагы фильмдер', orders: 'Буйрутмалар', continue: 'Тандоону улантуу',
+    remove: 'Өчүрүү', minus: 'Азайтуу', plus: 'Көбөйтүү', selectSeat: 'Схемадан орун тандаңыз',
+    promo: 'Жакшы кеч ушул жерден башталат', now: 'Азыр көрсөтүлүүдө', passwordHint: 'Кеминде 8 белги',
+    passLength: 'Кеминде 8 белги', passNumber: 'Бир сан', passUpper: 'Баш тамга',
+    cardName: 'Картадагы аты', cardNumber: 'Карта номери', expiry: 'Мөөнөтү',
+  },
+  en: {
+    lineup: 'Movies', sessions: 'Sessions', admin: 'Admin', favorites: 'Favorites',
+    chooseSeats: 'Choose your seats', screen: 'SCREEN', selected: 'Selected',
+    available: 'Available', occupied: 'Occupied', add: 'Add to cart',
+    cart: 'Your order', emptyCart: 'No tickets yet', snacks: 'Make it a movie night',
+    total: 'Total', checkout: 'Checkout', today: 'Today', hall: 'IMAX Hall · 3',
+    ageLabel: 'Age rating', allAges: 'Any age',
+    details: 'About the movie', duration: 'min', rating: 'Rating', movies: 'Movies',
+    search: 'Search movies...', all: 'All genres', sort: 'Most popular',
+    noResults: 'No movies for', noResultsEnd: 'were found', reset: 'Reset filters',
+    catalogTitle: 'Now showing', catalogSub: 'Stories worth seeing on the big screen.',
+    back: 'Back to movies', book: 'Choose a session', login: 'Sign in', register: 'Create account',
+    email: 'Email address', password: 'Password', name: 'Your name', phone: 'Phone',
+    pay: 'Pay for order', success: 'Tickets reserved!', successSub: 'Your ticket is saved to your profile.',
+    profile: 'My profile', signOut: 'Sign out', favoritesTitle: 'Your favorites',
+    emptyFavorites: 'Movies you save will show up here.', browse: 'Browse movies',
+    adminTitle: 'Admin dashboard', sales: 'Weekly sales', sold: 'Tickets sold',
+    activeMovies: 'Movies showing', orders: 'Orders', continue: 'Continue browsing',
+    remove: 'Remove', minus: 'Decrease', plus: 'Increase', selectSeat: 'Select a seat on the map',
+    promo: 'Your next great night starts here', now: 'Now showing', passwordHint: 'At least 8 characters',
+    passLength: 'At least 8 characters', passNumber: 'One number', passUpper: 'One uppercase letter',
+    cardName: 'Name on card', cardNumber: 'Card number', expiry: 'Expiry date',
+  },
+}
+
+const useCopy = () => {
+  const { language } = useLanguage()
+  return words[language] || words.ru
+}
+
+function Header() {
+  const t = useCopy()
+  const { language, setLanguage } = useLanguage()
+  const { theme, setTheme } = useTheme()
+  const { count } = useCart()
+  const { user, signOut } = useAuth()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const toggleTheme = (event) => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const transition = document.startViewTransition
+    if (transition && !reduced) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      document.documentElement.style.setProperty('--reveal-x', `${rect.left + rect.width / 2}px`)
+      document.documentElement.style.setProperty('--reveal-y', `${rect.top + rect.height / 2}px`)
+      transition.call(document, () => setTheme(next))
+    } else setTheme(next)
+  }
+  useEffectTheme(theme)
+  return (
+    <header className="topbar">
+      <Link to="/" className="brand" aria-label="CineMax home"><span className="brand-mark"><Clapperboard size={18} /></span><span>Cine<span>Max</span></span></Link>
+      <nav className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation" data-testid="mobile-menu">
+        <Link to="/movies" onClick={() => setMenuOpen(false)}>{t.lineup}</Link>
+        <Link to="/booking/dune-2" onClick={() => setMenuOpen(false)}>{t.sessions}</Link>
+        <Link to="/admin" onClick={() => setMenuOpen(false)}>{t.admin}</Link>
+        <Link to="/favorites" onClick={() => setMenuOpen(false)}>{t.favorites}</Link>
+      </nav>
+      <div className="top-actions">
+        <label className="language-select" aria-label="Language">
+          <Languages size={14} />
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language" data-testid="lang-switch">
+            <option value="kg">KG</option><option value="ru">RU</option><option value="en">EN</option>
+          </select>
+        </label>
+        <button className="icon-button theme-button" onClick={toggleTheme} aria-label="Toggle color theme" data-testid="theme-toggle">
+          {theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />}
+        </button>
+        <Link to="/cart" className="icon-button cart-link" aria-label={`${t.cart} (${count})`}>
+          <ShoppingCart size={18} /><span className="cart-count" data-testid="cart-count">{count}</span>
+        </Link>
+        {user ? <Link to="/profile" className="avatar-link" aria-label={t.profile}>{user.name.slice(0, 1).toUpperCase()}</Link> : <Link to="/login" className="icon-button account-link" aria-label={t.login}><UserRound size={17} /></Link>}
+        <button className="icon-button burger-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle menu" data-testid="burger">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
+      </div>
+    </header>
+  )
+}
+
+function useEffectTheme(theme) {
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+}
+
+function FavoriteButton({ movieId }) {
+  const { favorites, toggleFavorite } = useFavorites()
+  const isFavorite = favorites.includes(movieId)
+  return <button className={`favorite-button ${isFavorite ? 'is-favorite' : ''}`} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => toggleFavorite(movieId)} data-testid="favorite-toggle"><Heart size={17} fill={isFavorite ? 'currentColor' : 'none'} /></button>
+}
+
+function BookingPage() {
+  const t = useCopy()
+  const { language } = useLanguage()
+  const { movieId } = useParams()
+  const foundMovie = movies.find((item) => item.id === movieId)
+  const movie = foundMovie || movies[0]
+  const [time, setTime] = useState('19:30')
+  const [selected, setSelected] = useState([])
+  const { cart, addSeats, addSnack, count } = useCart()
+  const sessionId = `${movie.id}-${time}`
+  const existingSeats = cart.seats.filter((seat) => seat.sessionId === sessionId)
+  const occupied = useMemo(() => new Set(['1-3', '1-8', '2-2', '2-9', '3-1', '3-2', '3-10', '4-8', '4-9', '5-4']), [])
+  const seatPrice = movie.price
+  const orderTotal = existingSeats.reduce((sum, item) => sum + item.price, 0) +
+    cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  useEffect(() => setSelected([]), [movie.id, time])
+  if (!foundMovie) return <NotFoundPage />
+  const toggleSeat = (seat) => {
+    if (occupied.has(seat) || existingSeats.some((item) => item.seat === seat)) return
+    setSelected((current) => current.includes(seat) ? current.filter((item) => item !== seat) : [...current, seat])
+  }
+  const handleAddSeats = () => {
+    addSeats(selected.map((seat) => ({
+      id: `${movie.id}-${time}-${seat}`,
+      sessionId: `${movie.id}-${time}`,
+      movieId: movie.id,
+      movieTitle: titleFor(movie, language),
+      seat,
+      time,
+      hall: 'IMAX 3',
+      price: seatPrice,
+    })))
+    setSelected([])
+  }
+  return (
+    <main className="booking-page page-shell" id="booking">
+      <div className="booking-heading">
+        <div><p className="eyebrow"><span className="live-dot" />{t.now}</p><h1>{titleFor(movie, language)}</h1></div>
+        <Link to="/movies" className="text-link">{t.lineup}<ArrowRight size={15} /></Link>
+      </div>
+      <div className="booking-layout">
+        <aside className="movie-panel panel">
+          <div className="poster-wrap">
+            <img className="movie-poster" src={movie.poster} alt={titleFor(movie, language)} />
+            <div className="poster-overlay" />
+            <span className="poster-age">{movie.age}</span>
+            <FavoriteButton movieId={movie.id} />
+          </div>
+          <div className="movie-meta"><span><Star size={14} fill="currentColor" /> {movie.rating}</span><span><Clock3 size={14} /> {movie.duration} {t.duration}</span></div>
+          <h2>{titleFor(movie, language)}</h2>
+          <p className="genre-line">{movie.genre.join(' · ')}</p>
+          <div className="divider" />
+          <p className="panel-caption">{t.chooseSeats}</p>
+          <div className="session-date"><span className="date-tile"><b>20</b><small>ДЕК</small></span><span>{t.today}<small>20 декабря · Бишкек</small></span></div>
+          <div className="time-list">{['16:00', '19:30', '22:15'].map((session) => <button key={session} className={time === session ? 'time-chip active' : 'time-chip'} onClick={() => setTime(session)}>{session}</button>)}</div>
+          <div className="hall-info"><Ticket size={14} /><span>{t.hall}</span><span className="hall-price">{seatPrice} сом</span></div>
+        </aside>
+
+        <section className="seat-panel panel" aria-label="Seat selection">
+          <div className="seat-panel-head"><div><span className="section-kicker">ЗАЛ 03</span><h2>{t.chooseSeats}</h2></div><span className="seat-capacity">8 рядов · 10 мест</span></div>
+          <div className="screen-wrap"><div className="cinema-screen">{t.screen}</div><span className="screen-glow" /></div>
+          <div className="seat-map">
+            {Array.from({ length: 8 }, (_, row) => (
+              <div className="seat-row" key={row}>
+                <span className="row-label">{String(row + 1).padStart(2, '0')}</span>
+                <div className="seat-group">
+                  {Array.from({ length: 10 }, (_, column) => {
+                    const seat = `${row + 1}-${column + 1}`
+                    const isOccupied = occupied.has(seat) || existingSeats.some((item) => item.seat === seat)
+                    const isSelected = selected.includes(seat)
+                    return <button key={seat} className={`seat ${isOccupied ? 'seat-occupied' : isSelected ? 'seat-selected' : 'seat-free'}`} disabled={isOccupied} onClick={() => toggleSeat(seat)} aria-label={`Row ${row + 1}, seat ${column + 1}${isOccupied ? ', occupied' : isSelected ? ', selected' : ', available'}`} title={`${row + 1} ряд · ${column + 1} место`} />
+                  })}
+                </div>
+                <span className="row-label">{String(row + 1).padStart(2, '0')}</span>
+              </div>
+            ))}
+          </div>
+          <div className="seat-legend">
+            <span><i className="legend-seat free" />{t.available}</span><span><i className="legend-seat chosen" />{t.selected}</span><span><i className="legend-seat taken" />{t.occupied}</span>
+          </div>
+          <div className="seat-footer"><p>{selected.length ? <><b>{selected.length}</b> {t.selected.toLowerCase()} · {selected.join(', ')}</> : t.selectSeat}</p><button className="button button-primary" disabled={!selected.length} onClick={handleAddSeats} data-testid="cart-add">{t.add}<ArrowRight size={16} /></button></div>
+        </section>
+
+        <aside className="order-panel">
+          <section className="panel order-card">
+            <div className="panel-title-row"><h2>{t.cart}</h2><span className="muted-count">{count}</span></div>
+            {existingSeats.length ? <div className="order-items">{existingSeats.map((item) => <div className="order-item" key={item.id}><img src={movie.poster} alt="" /><div><b>{item.movieTitle}</b><span>{item.time} · {item.hall}</span><small>{item.seat.replace('-', ' ряд · ')} место</small></div><strong>{item.price}<small>сом</small></strong></div>)}</div> : <div className="mini-empty"><Ticket size={20} /><span>{t.emptyCart}</span><small>Выберите места на схеме</small></div>}
+            <div className="divider" />
+            <div className="total-line"><span>{t.total}</span><strong data-testid="cart-total">{orderTotal.toLocaleString('ru-RU')} <small>сом</small></strong></div>
+            <Link to="/cart" className={`button button-primary order-checkout ${!count ? 'button-muted' : ''}`}>{t.checkout}<ArrowRight size={16} /></Link>
+          </section>
+          <section className="panel snacks-card">
+            <div className="snack-heading"><div><span className="section-kicker">CINEMAX BAR</span><h2>{t.snacks}</h2></div><span className="snack-sparkle"><Sparkles size={16} /></span></div>
+            {snacks.slice(0, 2).map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji">{snack.emoji}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" onClick={() => addSnack(snack)} aria-label={`Add ${snack.name}`}>+<span>{snack.price}</span></button></div>)}
+          </section>
+          <div className="secure-note"><span className="secure-icon"><Check size={12} /></span>Безопасная оплата · Возврат за 30 минут</div>
+        </aside>
+      </div>
+    </main>
+  )
+}
+
+function MovieCard({ movie }) {
+  const t = useCopy()
+  const { language } = useLanguage()
+  return <article className="movie-card" data-testid="product-card">
+    <Link to={`/movies/${movie.id}`} className="movie-card-image"><img src={movie.poster} alt={titleFor(movie, language)} loading="lazy" /><span className="movie-age">{movie.age}</span><span className="movie-rating" data-testid="rating"><Star size={13} fill="currentColor" />{movie.rating}</span></Link>
+    <FavoriteButton movieId={movie.id} />
+    <div className="movie-card-body"><p>{movie.genre.slice(0, 2).join(' · ')}</p><Link to={`/movies/${movie.id}`}><h3>{titleFor(movie, language)}</h3></Link><div><span>{movie.duration} {t.duration}</span><Link to={`/booking/${movie.id}`} className="card-book">{t.book}<ArrowRight size={14} /></Link></div></div>
+  </article>
+}
+
+function CatalogPage() {
+  const t = useCopy()
+  const { language } = useLanguage()
+  const [query, setQuery] = useState('')
+  const [genre, setGenre] = useState('Все')
+  const [age, setAge] = useState('Все')
+  const [sort, setSort] = useState('rating')
+  const [page, setPage] = useState(1)
+  const filtered = useMemo(() => {
+    const found = movies.filter((movie) =>
+      titleFor(movie, language).toLowerCase().includes(query.toLowerCase()) &&
+      (genre === 'Все' || movie.genre.includes(genre)) &&
+      (age === 'Все' || movie.age === age))
+    return [...found].sort((a, b) => sort === 'price' ? a.price - b.price : b.rating - a.rating)
+  }, [query, genre, age, sort, language])
+  useEffect(() => setPage(1), [query, genre, age, sort])
+  const genres = ['Все', 'Боевик', 'Комедия', 'Фантастика', 'Драма', 'Мультфильм']
+  const pageCount = Math.ceil(filtered.length / 8)
+  const pageMovies = filtered.slice((page - 1) * 8, page * 8)
+  const activeFilter = query || (genre !== 'Все' ? genre : age !== 'Все' ? age : t.all)
+  return <main className="page-shell catalog-page">
+    <div className="catalog-intro"><div><p className="eyebrow"><span className="live-dot" />CINEMAX · {t.movies}</p><h1>{t.catalogTitle}</h1><p>{t.catalogSub}</p></div><div className="catalog-stats"><span><b>06</b> {t.movies.toLowerCase()}</span><span className="stat-divider" /><span><b>4.8</b> <Star size={13} fill="currentColor" /></span></div></div>
+    <div className="catalog-toolbar">
+      <label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} data-testid="search-input" /><kbd>⌘ K</kbd></label>
+      <label className="select-filter"><SlidersHorizontal size={15} /><select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label={t.all} data-testid="filter-category">{genres.map((item) => <option key={item} value={item}>{item === 'Все' ? t.all : item}</option>)}</select><ChevronDown size={14} /></label>
+      <label className="select-filter sort-filter"><ArrowDownWideNarrow size={15} /><select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t.sort} data-testid="filter-price"><option value="rating">{t.sort}</option><option value="price">Сначала дешевле</option></select><ChevronDown size={14} /></label>
+      <label className="select-filter"><span className="age-filter-label">{t.ageLabel}</span><select value={age} onChange={(e) => setAge(e.target.value)} aria-label={t.ageLabel}><option value="Все">{t.allAges}</option>{['6+', '12+', '16+', '18+'].map((value) => <option key={value} value={value}>{value}</option>)}</select><ChevronDown size={14} /></label>
+    </div>
+    <div className="catalog-result-row"><span>{t.movies} <b>{filtered.length.toString().padStart(2, '0')}</b></span><span>Премьеры этой недели <span className="result-spark">✦</span></span></div>
+    {filtered.length ? <><div className="movie-grid">{pageMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}</div>{pageCount > 1 && <nav className="pagination" aria-label="Pagination"><button disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={14} /></button>{Array.from({ length: pageCount }, (_, index) => <button key={index} className={page === index + 1 ? 'current' : ''} onClick={() => setPage(index + 1)}>{index + 1}</button>)}<button disabled={page === pageCount} onClick={() => setPage(page + 1)} aria-label="Next page"><ArrowRight size={14} /></button></nav>}</> : <div className="empty-state"><span className="empty-icon"><Search size={24} /></span><h2>{t.noResults} «{activeFilter}» {t.noResultsEnd}</h2><p>Попробуйте изменить поисковый запрос или выбрать другой жанр или возрастное ограничение.</p><button className="button button-secondary" onClick={() => { setQuery(''); setGenre('Все'); setAge('Все') }}>{t.reset}</button></div>}
+  </main>
+}
+
+function MovieDetailsPage() {
+  const { movieId } = useParams()
+  const { language } = useLanguage()
+  const t = useCopy()
+  const movie = movies.find((item) => item.id === movieId)
+  if (!movie) return <NotFoundPage />
+  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{movie.genre.join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{movie.description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today} · 20 декабря</p><h2>Выберите удобное время</h2></div><div className="detail-times">{['16:00', '19:30', '22:15'].map((time) => <Link className="detail-time" to={`/booking/${movie.id}`} key={time}><b>{time}</b><span>Зал IMAX · от {movie.price} сом</span></Link>)}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{movie.description}</p></section></main>
+}
+
+function CartPage() {
+  const t = useCopy()
+  const { language } = useLanguage()
+  const { cart, changeSnackQuantity, removeSeat, clearCart } = useCart()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [paid, setPaid] = useState(false)
+  const [error, setError] = useState('')
+  const total = cart.seats.reduce((sum, item) => sum + item.price, 0) + cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  const submitOrder = (event) => {
+    event.preventDefault()
+    if (!cart.seats.length && !cart.snacks.length) { setError('Сначала добавьте билет или товар в заказ.'); return }
+    if (!event.currentTarget.checkValidity()) { setError('Заполните имя, телефон и данные карты, чтобы продолжить оплату.'); return }
+    const form = new FormData(event.currentTarget)
+    if (!/^\+?[\d\s()-]{10,18}$/.test(String(form.get('phone') || ''))) { setError('Введите номер телефона в международном формате, например +996 555 123 456.'); return }
+    if (String(form.get('card') || '').replace(/\D/g, '').length !== 16) { setError('Номер карты должен содержать 16 цифр. Используйте демо-номер 4242 4242 4242 4242.'); return }
+    setError('')
+    setPaid(true)
+    clearCart()
+  }
+  if (paid) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX TICKETS</p><h1>{t.success}</h1><p>{t.successSub}</p><div className="ticket-code"><Ticket size={17} /><span>CMX-{Date.now().toString().slice(-6)}</span><span className="ticket-status">ОПЛАЧЕНО</span></div><Link to="/profile" className="button button-primary">{t.profile}<ArrowRight size={15} /></Link><Link to="/movies" className="text-link">{t.continue}</Link></div></main>
+  return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId) || movies[0]; const movieTitle = titleFor(movie, language); return <div className="cart-line" key={item.id}><img src={movie.poster} alt="" /><div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
+      <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
+      {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
+    </section><section className="panel payment-panel"><p className="eyebrow">ДЕМО-ОПЛАТА</p><h2>Данные для оплаты</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" /><FloatingInput label={t.cardName} name="cardname" autoComplete="cc-name" required /><FloatingInput label={t.cardNumber} name="card" inputMode="numeric" autoComplete="cc-number" required placeholder="0000 0000 0000 0000" /><div className="payment-short-fields"><FloatingInput label={t.expiry} name="expiry" autoComplete="cc-exp" required placeholder="MM/YY" /><FloatingInput label="CVC" name="cvc" inputMode="numeric" required placeholder="•••" /></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" data-testid="checkout-submit">{t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Демо-режим · реальные списания не выполняются</p></form></section></div></main>
+}
+
+function FloatingInput({ label, name, type = 'text', defaultValue = '', ...props }) {
+  const handleChange = (event) => {
+    event.currentTarget.parentElement.classList.toggle('has-value', Boolean(event.target.value))
+    props.onChange?.(event)
+  }
+  const inputProps = { ...props, name, placeholder: ' ', onChange: handleChange }
+  if (props.value === undefined) inputProps.defaultValue = defaultValue
+  return <label className={`floating-field ${defaultValue ? 'has-value' : ''}`}>{type === 'password' ? <PasswordInput {...inputProps} /> : <input {...inputProps} type={type} />}<span>{label}</span></label>
+}
+
+function FavoritesPage() {
+  const t = useCopy()
+  const { favorites } = useFavorites()
+  const savedMovies = movies.filter((movie) => favorites.includes(movie.id))
+  return <main className="page-shell catalog-page"><div className="page-title"><p className="eyebrow">CINEMAX · COLLECTION</p><h1>{t.favoritesTitle}</h1></div>{savedMovies.length ? <div className="movie-grid">{savedMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}</div> : <div className="empty-state"><span className="empty-icon"><Heart size={24} /></span><h2>{t.emptyFavorites}</h2><p>Нажмите на сердечко на карточке фильма, чтобы сохранить его здесь.</p><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></div>}</main>
+}
+
+function PasswordChecklist({ value }) {
+  const t = useCopy()
+  if (!value) return null
+  const rules = [[value.length >= 8, t.passLength], [/\d/.test(value), t.passNumber], [/[A-Z]/.test(value), t.passUpper]]
+  return <ul className="password-checklist">{rules.map(([passed, label]) => <li className={passed ? 'passed' : ''} key={label}><span>{passed && <Check size={11} />}</span>{label}</li>)}</ul>
+}
+
+function AuthPage({ mode }) {
+  const t = useCopy()
+  const { user, signIn } = useAuth()
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  if (user) return <Navigate to="/profile" replace />
+  const register = mode === 'register'
+  const submit = (event) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email') || '').trim()
+    const pass = String(form.get('password') || '')
+    if (register && !String(form.get('name') || '').trim()) { setError('Введите имя, которое будет указано в вашем профиле.'); return }
+    if (!email || !pass) { setError('Заполните электронную почту и пароль, чтобы продолжить.'); return }
+    if (register && (pass.length < 8 || !/\d/.test(pass) || !/[A-Z]/.test(pass))) {
+      setError('Пароль должен содержать минимум 8 символов, цифру и заглавную букву.')
+      return
+    }
+    if (!email.includes('@')) { setError('Введите корректный адрес электронной почты, например name@example.com.'); return }
+    const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase()
+    const adminPassword = import.meta.env.VITE_ADMIN_PASSWORD
+    const isConfiguredAdmin = !register && adminEmail && email.toLowerCase() === adminEmail
+    if (isConfiguredAdmin && (!adminPassword || pass !== adminPassword)) {
+      setError('Неверный адрес или пароль администратора.')
+      return
+    }
+    signIn(email, isConfiguredAdmin ? 'admin' : 'user')
+    navigate('/profile')
+  }
+  return <main className="auth-page"><div className="auth-art"><div className="auth-art-orb" /><div className="auth-art-content"><span className="brand-mark"><Clapperboard size={19} /></span><p className="eyebrow">YOUR PRIVATE CINEMA</p><h2>Кино — это<br />больше, чем экран.</h2><p>Бронируйте любимые места и собирайте вечера, которые запомнятся.</p><div className="auth-art-bottom"><span>01</span><i /><span>БЛИЖЕ К ИСТОРИИ</span></div></div></div><section className="auth-form-wrap"><Link to="/" className="auth-back"><ArrowLeft size={15} />CineMax</Link><div className="auth-form-card"><p className="eyebrow">CINEMAX ACCOUNT</p><h1>{register ? t.register : t.login}</h1><p className="auth-subtitle">Войдите, чтобы управлять билетами и избранным.</p><form onSubmit={submit} noValidate className="auth-form">{register && <FloatingInput label={t.name} name="name" autoComplete="name" required />}<FloatingInput label={t.email} name="email" type="email" autoComplete="email" required data-testid="auth-email" /><FloatingInput label={t.password} name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required value={password} onChange={(event) => setPassword(event.target.value)} data-testid="auth-password" /><PasswordChecklist value={register ? password : ''} />{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary auth-submit" data-testid="auth-submit">{register ? t.register : t.login}<ArrowRight size={16} /></button><div className="auth-divider"><span />или<span /></div><button type="button" className="google-button" onClick={() => { signIn('guest@cinemax.demo'); navigate('/profile') }}><span>G</span>Продолжить с Google <small>DEMO</small></button></form><p className="auth-switch">{register ? 'Уже есть аккаунт?' : 'Впервые в CineMax?'} <Link to={register ? '/login' : '/register'}>{register ? t.login : t.register}</Link></p></div><p className="auth-legal">Продолжая, вы соглашаетесь с условиями использования CineMax.</p></section></main>
+}
+
+function ProfilePage() {
+  const t = useCopy()
+  const { user, signOut } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  return <main className="page-shell profile-page"><p className="eyebrow">CINEMAX · ACCOUNT</p><h1>{t.profile}</h1><section className="panel profile-card"><div className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</div><div><h2>{user.name}</h2><p>{user.email}</p><span className="profile-role">{user.role === 'admin' ? 'ADMIN' : 'CINEMAX MEMBER'}</span></div><button className="button button-secondary" onClick={() => { signOut(); window.location.assign('/') }} data-testid="auth-logout"><LogOut size={15} />{t.signOut}</button></section><section className="profile-history"><div><h2>История заказов</h2><p>После покупки билеты и чеки появятся в этом разделе.</p></div><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></section></main>
+}
+
+function AdminPage() {
+  return <AdminDashboard />
+}
+
+function NotFoundPage() {
+  return <main className="page-shell not-found"><span>404</span><h1>Кажется, сеанс не найден</h1><p>Проверьте адрес страницы или вернитесь к афише.</p><Link to="/movies" className="button button-primary">На главную<ArrowRight size={15} /></Link></main>
+}
+
+function Footer() {
+  return <footer className="footer"><Link to="/" className="brand"><span className="brand-mark"><Clapperboard size={16} /></span><span>Cine<span>Max</span></span></Link><span>Кино начинается с выбора.</span><span>© 2026 CINEMAX</span></footer>
+}
+
+function ChatBotWidget() {
+  const [open, setOpen] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const questions = [
+    ['Где находится кинотеатр?', 'Наш кинотеатр находится в Бишкеке. Точный адрес и зал указаны в деталях выбранного сеанса.'],
+    ['Есть ли скидка студентам?', 'Покажите действующий студенческий билет в кассе — сотрудники подскажут доступные предложения.'],
+    ['Как вернуть билет?', 'Обратитесь в кассу не позднее чем за 30 минут до начала сеанса.'],
+  ]
+  return <div className={`chat-widget ${open ? 'chat-open' : ''}`}>
+    {open && <section className="chat-panel" aria-label="CineMax support chat">
+      <div className="chat-head"><span className="chat-avatar"><MessageCircle size={16} /></span><span><b>CineMax Bot</b><small>Обычно отвечает сразу</small></span><button className="chat-close" onClick={() => setOpen(false)} aria-label="Закрыть чат"><X size={15} /></button></div>
+      <div className="chat-messages"><p className="bot-message">Привет! Чем могу помочь с походом в кино?</p>{answer && <p className="bot-message answer-message">{answer}</p>}</div>
+      <div className="chat-questions">{questions.map(([question, response]) => <button key={question} onClick={() => setAnswer(response)}>{question}<ArrowRight size={12} /></button>)}</div>
+    </section>}
+    <button className="chat-launcher" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={open ? 'Закрыть CineMax Bot' : 'Открыть CineMax Bot'}>
+      <span className="chat-launch-icon"><MessageCircle size={16} /></span>{open ? 'Закрыть' : 'CineMax Bot'}<span className="chat-status-dot" />
+    </button>
+  </div>
+}
+
+function App() {
+  return <div className="app"><Header /><AppRouter pages={{ home: <HomePage />, booking: <BookingPage />, catalog: <CatalogPage />, movieDetails: <MovieDetailsPage />, cart: <CartPage />, favorites: <FavoritesPage />, login: <AuthPage mode="login" />, register: <AuthPage mode="register" />, profile: <ProfilePage />, admin: <AdminPage />, notFound: <NotFoundPage /> }} /><ChatBotWidget /><Footer /></div>
+}
+
+export default App
