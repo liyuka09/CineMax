@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowDownWideNarrow, ArrowLeft, ArrowRight, Check, ChevronDown, Clapperboard,
@@ -98,14 +99,23 @@ function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const toggleTheme = (event) => {
     const next = theme === 'dark' ? 'light' : 'dark'
+    const root = document.documentElement
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const transition = document.startViewTransition
-    if (transition && !reduced) {
-      const rect = event.currentTarget.getBoundingClientRect()
-      document.documentElement.style.setProperty('--reveal-x', `${rect.left + rect.width / 2}px`)
-      document.documentElement.style.setProperty('--reveal-y', `${rect.top + rect.height / 2}px`)
-      transition.call(document, () => setTheme(next))
-    } else setTheme(next)
+    const applyTheme = () => {
+      // Apply synchronously so the view transition captures the final state
+      flushSync(() => setTheme(next))
+      root.dataset.theme = next
+    }
+    if (typeof document.startViewTransition !== 'function' || reduced) {
+      applyTheme()
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    root.style.setProperty('--reveal-x', `${rect.left + rect.width / 2}px`)
+    root.style.setProperty('--reveal-y', `${rect.top + rect.height / 2}px`)
+    root.classList.add('theme-switching')
+    const transition = document.startViewTransition(applyTheme)
+    transition.finished.finally(() => root.classList.remove('theme-switching'))
   }
   useEffectTheme(theme)
   return (
