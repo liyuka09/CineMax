@@ -29,7 +29,7 @@ CineMax — адаптивное приложение кинотеатра: ка
 | `/admin/orders`, `/admin/transactions` | Последние заказы |
 | `/admin/reports`, `/admin/analytics`, `/admin/settings` | Разделы панели |
 
-Неизвестные адреса показывают страницу 404. Для прямого открытия вложенных страниц добавлено правило `public/_redirects`; для Vercel также есть `vercel.json`.
+Неизвестные адреса показывают страницу 404. SPA fallback для Netlify настроен в `netlify.toml`; для Cloudflare Workers он задан как `single-page-application` при публикации assets.
 
 ## Возможности
 
@@ -66,7 +66,7 @@ npm start
 
 `npm start` запускает frontend и Telegram API одновременно. Остановить оба процесса можно `Ctrl+C`. Для production-сборки запустите `npm run build`.
 
-Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify сохранён файл `public/_redirects`.
+Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`; для Cloudflare Workers не добавляйте правило `/* /index.html 200` в `_redirects`, так как SPA fallback уже включён в конфигурации assets.
 
 ## Telegram-уведомления
 
