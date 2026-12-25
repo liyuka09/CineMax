@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import { useAuth, useFirestoreStatus } from '../contexts'
+import { firestore } from '../firebase'
+import {
+  subscribeAllSessions, subscribeMovies, subscribeOrders, subscribeSessionSeats, subscribeSessions, subscribeSnacks,
+} from '../services/firestore'
+
+function useLiveData(subscribe, dependencies) {
+  const [data, setData] = useState([])
+  const [loading, setLoading] = useState(true)
+  const { reportError } = useFirestoreStatus()
+
+  useEffect(() => {
+    if (!firestore) {
+      setLoading(false)
+      reportError('Firebase не настроен. Заполните переменные VITE_FIREBASE_* в .env.')
+      return undefined
+    }
+    setData([])
+    setLoading(true)
+    return subscribe((items) => {
+      setData(items)
+      setLoading(false)
+    }, (error) => {
+      reportError(error)
+      setLoading(false)
+    })
+  // subscribe identity is defined by each hook and its dependencies.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, dependencies)
+
+  return { data, loading }
+}
+
+export function useMovies() {
+  const { data: movies, loading } = useLiveData(subscribeMovies, [])
+  return { movies, loading }
+}
+
+export function useSnacks() {
+  const { data: snacks, loading } = useLiveData(subscribeSnacks, [])
+  return { snacks, loading }
+}
+
+export function useSessions(movieId) {
+  const { data: sessions, loading } = useLiveData((onNext, onError) => movieId
+    ? subscribeSessions(movieId, onNext, onError)
+    : () => {}, [movieId])
+  return { sessions, loading }
+}
+
+export function useAllSessions() {
+  const { data: sessions, loading } = useLiveData(subscribeAllSessions, [])
+  return { sessions, loading }
+}
+
+export function useSessionSeats(sessionId) {
+  const { data: seats, loading } = useLiveData((onNext, onError) => sessionId
+    ? subscribeSessionSeats(sessionId, onNext, onError)
+    : () => {}, [sessionId])
+  return { seats, loading }
+}
+
+export function useOrders() {
+  const { user } = useAuth()
+  const { data: orders, loading } = useLiveData((onNext, onError) => user
+    ? subscribeOrders(onNext, onError, user.role === 'admin' ? undefined : user.uid)
+    : (() => { onNext([]); return () => {} })(), [user?.uid, user?.role])
+  return { orders, loading }
+}

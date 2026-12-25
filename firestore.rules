@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function validSeatReservation() {
+      return request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(10, 'm');
+    }
+
+    match /movies/{movieId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /snacks/{snackId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+
+      match /seats/{seatId} {
+        allow read: if true;
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status == 'reserved'
+          && validSeatReservation();
+        allow update: if isAdmin() || (
+          signedIn()
+          && resource.data.status == 'reserved'
+          && request.resource.data.uid == request.auth.uid
+          && (
+            (request.resource.data.status == 'booked'
+              && resource.data.uid == request.auth.uid
+              && resource.data.expiresAt > request.time)
+            || (request.resource.data.status == 'reserved'
+              && validSeatReservation()
+              && (resource.data.uid == request.auth.uid || resource.data.expiresAt < request.time))
+          )
+        );
+        allow delete: if isAdmin() || (
+          signedIn()
+          && resource.data.status == 'reserved'
+          && (resource.data.uid == request.auth.uid || resource.data.expiresAt < request.time)
+        );
+      }
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+
+      match /cart/{cartId} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
+      }
+
+      match /favorites/{movieId} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
+      }
+    }
+
+    match /admins/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow write: if false;
+    }
+  }
+}

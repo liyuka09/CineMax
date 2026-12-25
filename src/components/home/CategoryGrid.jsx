@@ -1,6 +1,5 @@
 import { Clapperboard, Drama, Heart, Rocket, Sparkles, Swords } from 'lucide-react'
-import { movies } from '../../data'
-
+import { movieMatchesGenre } from '../../utils/movie'
 const categories = [
   { genre: 'Фантастика', icon: Rocket, title: { ru: 'Фантастика', kg: 'Фантастика', en: 'Sci-fi' } },
   { genre: 'Драма', icon: Drama, title: { ru: 'Драма', kg: 'Драма', en: 'Drama' } },
@@ -10,7 +9,7 @@ const categories = [
   { genre: 'Боевик', icon: Swords, title: { ru: 'Боевик', kg: 'Экшн', en: 'Action' } },
 ]
 
-export default function CategoryGrid({ language, activeCategory, onSelect }) {
+export default function CategoryGrid({ movies, language, activeCategory, onSelect }) {
   return (
     <section className="home-categories-section" aria-labelledby="home-categories-title">
       <div className="home-section-heading">
@@ -19,7 +18,7 @@ export default function CategoryGrid({ language, activeCategory, onSelect }) {
       </div>
       <div className="home-category-grid">
         {categories.map(({ genre, icon: Icon, title }) => {
-          const count = movies.filter((movie) => movie.genre.includes(genre)).length
+          const count = movies.filter((movie) => movieMatchesGenre(movie, genre)).length
           const selected = activeCategory === genre
           return (
             <button key={genre} className={`home-category-card ${selected ? 'is-selected' : ''}`} onClick={() => onSelect(selected ? '' : genre)} aria-pressed={selected}>

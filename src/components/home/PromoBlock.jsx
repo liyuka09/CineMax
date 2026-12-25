@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { movies, titleFor } from '../../data'
-
-const promoIds = ['interstellar', 'dune-2', 'oppenheimer']
+import { titleFor } from '../../utils/movie'
 
 const copy = {
   ru: { tag: 'Фильм месяца', title: 'Время для большой истории', action: 'Выбрать сеанс' },
@@ -11,13 +9,14 @@ const copy = {
   en: { tag: 'Featured this month', title: 'Make room for a great story', action: 'Choose a showtime' },
 }
 
-export default function PromoBlock({ language }) {
+export default function PromoBlock({ movies, language }) {
   const [activeIndex, setActiveIndex] = useState(0)
-  const featuredMovies = promoIds.map((id) => movies.find((movie) => movie.id === id)).filter(Boolean)
-  const movie = featuredMovies[activeIndex]
+  const featuredMovies = [...movies].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0)).slice(0, 3)
+  const slideIndex = activeIndex % Math.max(featuredMovies.length, 1)
+  const movie = featuredMovies[slideIndex]
   const text = copy[language] || copy.ru
 
-  if (!movie) return null
+  if (!movie) return <section className="home-promo" aria-label={text.tag}><div className="home-promo-copy"><p className="home-section-kicker">{text.tag}</p><h2>{language === 'en' ? 'No films yet' : language === 'kg' ? 'Азырынча фильм жок' : 'Пока нет фильмов'}</h2></div></section>
 
   return (
     <section className="home-promo" aria-label={text.tag}>
@@ -30,7 +29,7 @@ export default function PromoBlock({ language }) {
         <Link className="button button-primary" to={`/booking/${movie.id}`}>{text.action}<ArrowRight size={16} /></Link>
       </div>
       <div className="home-promo-indicators" role="group" aria-label="Выбрать фильм месяца">
-        {featuredMovies.map((item, index) => <button key={item.id} className={index === activeIndex ? 'is-active' : ''} onClick={() => setActiveIndex(index)} aria-label={`Фильм ${index + 1}`} aria-pressed={index === activeIndex}><span />{String(index + 1).padStart(2, '0')}</button>)}
+        {featuredMovies.map((item, index) => <button key={item.id} className={index === slideIndex ? 'is-active' : ''} onClick={() => setActiveIndex(index)} aria-label={`Фильм ${index + 1}`} aria-pressed={index === slideIndex}><span />{String(index + 1).padStart(2, '0')}</button>)}
       </div>
     </section>
   )

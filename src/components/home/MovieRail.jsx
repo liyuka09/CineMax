@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowRight, Star } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { movies, titleFor } from '../../data'
+import { titleFor } from '../../utils/movie'
+import { genresForMovie, movieMatchesGenre } from '../../utils/movie'
 
 const tabs = {
   ru: [{ id: 'all', label: 'Все фильмы' }, { id: 'popular', label: 'Популярные' }, { id: 'new', label: 'Новинки' }],
@@ -15,13 +16,13 @@ const railCopy = {
   en: { title: 'Now showing', empty: 'No movies match your search', all: 'Full lineup' },
 }
 
-export default function MovieRail({ language, query, activeCategory, onClearCategory }) {
+export default function MovieRail({ movies, language, query, activeCategory, onClearCategory }) {
   const [activeTab, setActiveTab] = useState('all')
   const text = railCopy[language] || railCopy.ru
   const tabItems = tabs[language] || tabs.ru
   const filteredMovies = movies.filter((movie) => {
-    const matchesQuery = `${titleFor(movie, language)} ${movie.genre.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase())
-    return matchesQuery && (!activeCategory || movie.genre.includes(activeCategory))
+    const matchesQuery = `${titleFor(movie, language)} ${genresForMovie(movie).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase())
+    return matchesQuery && movieMatchesGenre(movie, activeCategory)
   })
   const visibleMovies = filteredMovies.filter((movie) => {
     if (activeTab === 'popular') return movie.rating >= 8.2
@@ -43,7 +44,7 @@ export default function MovieRail({ language, query, activeCategory, onClearCate
           {visibleMovies.map((movie) => (
             <Link to={`/movies/${movie.id}`} className="home-movie-card" key={movie.id}>
               <span className="home-movie-poster"><img src={movie.poster} alt="" loading="lazy" /><span className="home-movie-rating"><Star size={12} fill="currentColor" />{movie.rating}</span></span>
-              <span className="home-movie-info"><b>{titleFor(movie, language)}</b><span>{movie.year} <i /> {movie.genre[0]}</span></span>
+              <span className="home-movie-info"><b>{titleFor(movie, language)}</b><span>{movie.year} <i /> {genresForMovie(movie)[0] || '—'}</span></span>
             </Link>
           ))}
         </div>

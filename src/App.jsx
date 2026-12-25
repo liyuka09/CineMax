@@ -5,12 +5,13 @@ import {
   Clock3, Film, Heart, Languages, LogOut, Menu, MessageCircle, Moon, Search,
   ShoppingCart, SlidersHorizontal, Sparkles, Star, Sun, Ticket, UserRound, X,
 } from 'lucide-react'
-import { movies, snacks, titleFor } from './data'
-import { useAuth, useCart, useFavorites, useLanguage, useTheme } from './contexts'
+import { genresForMovie, movieMatchesGenre, normalizeGenres, titleFor } from './utils/movie'
+import { useAuth, useCart, useFavorites, useFirestoreStatus, useLanguage, useTheme } from './contexts'
 import AppRouter from './router'
 import HomePage from './pages/HomePage'
 import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
+import { useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
 
 const words = {
   ru: {
@@ -113,7 +114,7 @@ function Header() {
       <Link to="/" className="brand" aria-label="CineMax home"><span className="brand-mark"><Clapperboard size={18} /></span><span>Cine<span>Max</span></span></Link>
       <nav className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation" data-testid="mobile-menu">
         <Link to="/movies" onClick={() => setMenuOpen(false)}>{t.lineup}</Link>
-        <Link to="/booking/dune-2" onClick={() => setMenuOpen(false)}>{t.sessions}</Link>
+        <Link to="/movies" onClick={() => setMenuOpen(false)}>{t.sessions}</Link>
         <Link to="/admin" onClick={() => setMenuOpen(false)}>{t.admin}</Link>
         <Link to="/favorites" onClick={() => setMenuOpen(false)}>{t.favorites}</Link>
       </nav>
@@ -143,44 +144,74 @@ function useEffectTheme(theme) {
 
 function FavoriteButton({ movieId }) {
   const { favorites, toggleFavorite } = useFavorites()
+  const { user } = useAuth()
+  const navigate = useNavigate()
   const isFavorite = favorites.includes(movieId)
-  return <button className={`favorite-button ${isFavorite ? 'is-favorite' : ''}`} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => toggleFavorite(movieId)} data-testid="favorite-toggle"><Heart size={17} fill={isFavorite ? 'currentColor' : 'none'} /></button>
+  return <button className={`favorite-button ${isFavorite ? 'is-favorite' : ''}`} aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => user ? toggleFavorite(movieId) : navigate('/login')} data-testid="favorite-toggle"><Heart size={17} fill={isFavorite ? 'currentColor' : 'none'} /></button>
 }
 
 function BookingPage() {
   const t = useCopy()
   const { language } = useLanguage()
   const { movieId } = useParams()
-  const foundMovie = movies.find((item) => item.id === movieId)
-  const movie = foundMovie || movies[0]
-  const [time, setTime] = useState('19:30')
+  const { movies, loading: moviesLoading } = useMovies()
+  const movie = movies.find((item) => item.id === movieId)
+  const { sessions, loading: sessionsLoading } = useSessions(movieId)
+  const [selectedSessionId, setSelectedSessionId] = useState('')
+  const session = sessions.find((item) => item.id === selectedSessionId) || sessions[0]
+  const { seats: sessionSeats } = useSessionSeats(session?.id)
+  const { snacks } = useSnacks()
   const [selected, setSelected] = useState([])
-  const { cart, addSeats, addSnack, count } = useCart()
-  const sessionId = `${movie.id}-${time}`
-  const existingSeats = cart.seats.filter((seat) => seat.sessionId === sessionId)
-  const occupied = useMemo(() => new Set(['1-3', '1-8', '2-2', '2-9', '3-1', '3-2', '3-10', '4-8', '4-9', '5-4']), [])
-  const seatPrice = movie.price
+  const { cart, addSeats, addSnack, count, loading: cartLoading } = useCart()
+  const [bookingError, setBookingError] = useState('')
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const occupied = new Set(sessionSeats.filter((seat) => seat.status === 'booked' ||
+    (seat.status === 'reserved' && seat.expiresAt?.toMillis?.() > now)).map((seat) => seat.id))
+  const existingSeats = cart.seats.filter((seat) => seat.sessionId === session?.id)
+  const seatPrice = session?.price ?? movie?.price ?? 0
   const orderTotal = existingSeats.reduce((sum, item) => sum + item.price, 0) +
     cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  useEffect(() => setSelected([]), [movie.id, time])
-  if (!foundMovie) return <NotFoundPage />
+  useEffect(() => setSelected([]), [movieId, session?.id])
+  if (moviesLoading) return <main className="page-shell"><p>Загружаем афишу из Firebase…</p></main>
+  if (!movie) return <NotFoundPage />
   const toggleSeat = (seat) => {
     if (occupied.has(seat) || existingSeats.some((item) => item.seat === seat)) return
     setSelected((current) => current.includes(seat) ? current.filter((item) => item !== seat) : [...current, seat])
   }
   const handleAddSeats = () => {
-    addSeats(selected.map((seat) => ({
-      id: `${movie.id}-${time}-${seat}`,
-      sessionId: `${movie.id}-${time}`,
+    if (!session) return
+    const availableSeats = selected.filter((seat) =>
+      !occupied.has(seat) && !existingSeats.some((item) => item.seat === seat))
+    if (availableSeats.length !== selected.length) {
+      setBookingError('Некоторые места уже заняты или добавлены в корзину. Выберите другие.')
+      setSelected(availableSeats)
+      return
+    }
+    const items = availableSeats.map((seat) => ({
+      id: `${session.id}-${seat}`,
+      sessionId: session.id,
       movieId: movie.id,
       movieTitle: titleFor(movie, language),
+      moviePoster: movie.poster,
+      genre: genresForMovie(movie),
       seat,
-      time,
-      hall: 'IMAX 3',
+      time: session.time,
+      hall: session.hall,
       price: seatPrice,
-    })))
+    }))
+    const saved = addSeats(items)
+    if (!saved) {
+      setBookingError('Не удалось сохранить корзину в localStorage.')
+      return
+    }
     setSelected([])
+    setBookingError('')
   }
+  const displayDate = session?.date ? new Date(`${session.date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : ''
   return (
     <main className="booking-page page-shell" id="booking">
       <div className="booking-heading">
@@ -197,12 +228,13 @@ function BookingPage() {
           </div>
           <div className="movie-meta"><span><Star size={14} fill="currentColor" /> {movie.rating}</span><span><Clock3 size={14} /> {movie.duration} {t.duration}</span></div>
           <h2>{titleFor(movie, language)}</h2>
-          <p className="genre-line">{movie.genre.join(' · ')}</p>
+          <p className="genre-line">{genresForMovie(movie).join(' · ')}</p>
           <div className="divider" />
           <p className="panel-caption">{t.chooseSeats}</p>
-          <div className="session-date"><span className="date-tile"><b>20</b><small>ДЕК</small></span><span>{t.today}<small>20 декабря · Бишкек</small></span></div>
-          <div className="time-list">{['16:00', '19:30', '22:15'].map((session) => <button key={session} className={time === session ? 'time-chip active' : 'time-chip'} onClick={() => setTime(session)}>{session}</button>)}</div>
-          <div className="hall-info"><Ticket size={14} /><span>{t.hall}</span><span className="hall-price">{seatPrice} сом</span></div>
+          <div className="session-date"><span className="date-tile"><b>{displayDate ? displayDate.split(' ')[0] : '—'}</b><small>{displayDate ? displayDate.split(' ')[1]?.slice(0, 3).toUpperCase() : '—'}</small></span><span>{t.today}<small>{displayDate || 'Нет сеансов'} · Бишкек</small></span></div>
+          <div className="time-list">{sessions.map((item) => <button key={item.id} className={session?.id === item.id ? 'time-chip active' : 'time-chip'} onClick={() => setSelectedSessionId(item.id)}>{item.time}</button>)}</div>
+          {!sessionsLoading && !sessions.length && <p className="cart-empty-line">Для этого фильма ещё не добавлены сеансы.</p>}
+          <div className="hall-info"><Ticket size={14} /><span>{session?.hall || t.hall}</span><span className="hall-price">{seatPrice} сом</span></div>
         </aside>
 
         <section className="seat-panel panel" aria-label="Seat selection">
@@ -227,7 +259,7 @@ function BookingPage() {
           <div className="seat-legend">
             <span><i className="legend-seat free" />{t.available}</span><span><i className="legend-seat chosen" />{t.selected}</span><span><i className="legend-seat taken" />{t.occupied}</span>
           </div>
-          <div className="seat-footer"><p>{selected.length ? <><b>{selected.length}</b> {t.selected.toLowerCase()} · {selected.join(', ')}</> : t.selectSeat}</p><button className="button button-primary" disabled={!selected.length} onClick={handleAddSeats} data-testid="cart-add">{t.add}<ArrowRight size={16} /></button></div>
+          <div className="seat-footer"><p>{bookingError || (selected.length ? <><b>{selected.length}</b> {t.selected.toLowerCase()} · {selected.join(', ')}</> : t.selectSeat)}</p><button className="button button-primary" disabled={!selected.length || !session || cartLoading} onClick={handleAddSeats} data-testid="cart-add">{t.add}<ArrowRight size={16} /></button></div>
         </section>
 
         <aside className="order-panel">
@@ -240,7 +272,7 @@ function BookingPage() {
           </section>
           <section className="panel snacks-card">
             <div className="snack-heading"><div><span className="section-kicker">CINEMAX BAR</span><h2>{t.snacks}</h2></div><span className="snack-sparkle"><Sparkles size={16} /></span></div>
-            {snacks.slice(0, 2).map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji">{snack.emoji}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" onClick={() => addSnack(snack)} aria-label={`Add ${snack.name}`}>+<span>{snack.price}</span></button></div>)}
+            {snacks.slice(0, 2).map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji" aria-hidden="true">{snack.emoji}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" disabled={cartLoading} onClick={() => { if (!addSnack(snack)) setBookingError('Не удалось сохранить корзину в localStorage.') }} aria-label="Добавить в корзину">+<span>{snack.price}</span></button></div>)}
           </section>
           <div className="secure-note"><span className="secure-icon"><Check size={12} /></span>Безопасная оплата · Возврат за 30 минут</div>
         </aside>
@@ -255,13 +287,14 @@ function MovieCard({ movie }) {
   return <article className="movie-card" data-testid="product-card">
     <Link to={`/movies/${movie.id}`} className="movie-card-image"><img src={movie.poster} alt={titleFor(movie, language)} loading="lazy" /><span className="movie-age">{movie.age}</span><span className="movie-rating" data-testid="rating"><Star size={13} fill="currentColor" />{movie.rating}</span></Link>
     <FavoriteButton movieId={movie.id} />
-    <div className="movie-card-body"><p>{movie.genre.slice(0, 2).join(' · ')}</p><Link to={`/movies/${movie.id}`}><h3>{titleFor(movie, language)}</h3></Link><div><span>{movie.duration} {t.duration}</span><Link to={`/booking/${movie.id}`} className="card-book">{t.book}<ArrowRight size={14} /></Link></div></div>
+    <div className="movie-card-body"><p>{genresForMovie(movie).slice(0, 2).join(' · ')}</p><Link to={`/movies/${movie.id}`}><h3>{titleFor(movie, language)}</h3></Link><div><span>{movie.duration} {t.duration}</span><Link to={`/booking/${movie.id}`} className="card-book">{t.book}<ArrowRight size={14} /></Link></div></div>
   </article>
 }
 
 function CatalogPage() {
   const t = useCopy()
   const { language } = useLanguage()
+  const { movies } = useMovies()
   const [query, setQuery] = useState('')
   const [genre, setGenre] = useState('Все')
   const [age, setAge] = useState('Все')
@@ -270,17 +303,17 @@ function CatalogPage() {
   const filtered = useMemo(() => {
     const found = movies.filter((movie) =>
       titleFor(movie, language).toLowerCase().includes(query.toLowerCase()) &&
-      (genre === 'Все' || movie.genre.includes(genre)) &&
+      (genre === 'Все' || movieMatchesGenre(movie, genre)) &&
       (age === 'Все' || movie.age === age))
     return [...found].sort((a, b) => sort === 'price' ? a.price - b.price : b.rating - a.rating)
   }, [query, genre, age, sort, language])
   useEffect(() => setPage(1), [query, genre, age, sort])
-  const genres = ['Все', 'Боевик', 'Комедия', 'Фантастика', 'Драма', 'Мультфильм']
+  const genres = ['Все', ...new Set(movies.flatMap((movie) => genresForMovie(movie)))]
   const pageCount = Math.ceil(filtered.length / 8)
   const pageMovies = filtered.slice((page - 1) * 8, page * 8)
   const activeFilter = query || (genre !== 'Все' ? genre : age !== 'Все' ? age : t.all)
   return <main className="page-shell catalog-page">
-    <div className="catalog-intro"><div><p className="eyebrow"><span className="live-dot" />CINEMAX · {t.movies}</p><h1>{t.catalogTitle}</h1><p>{t.catalogSub}</p></div><div className="catalog-stats"><span><b>06</b> {t.movies.toLowerCase()}</span><span className="stat-divider" /><span><b>4.8</b> <Star size={13} fill="currentColor" /></span></div></div>
+    <div className="catalog-intro"><div><p className="eyebrow"><span className="live-dot" />CINEMAX · {t.movies}</p><h1>{t.catalogTitle}</h1><p>{t.catalogSub}</p></div><div className="catalog-stats"><span><b>{movies.length.toString().padStart(2, '0')}</b> {t.movies.toLowerCase()}</span><span className="stat-divider" /><span><b>{movies.length ? (movies.reduce((sum, item) => sum + Number(item.rating || 0), 0) / movies.length).toFixed(1) : '—'}</b> <Star size={13} fill="currentColor" /></span></div></div>
     <div className="catalog-toolbar">
       <label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} data-testid="search-input" /><kbd>⌘ K</kbd></label>
       <label className="select-filter"><SlidersHorizontal size={15} /><select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label={t.all} data-testid="filter-category">{genres.map((item) => <option key={item} value={item}>{item === 'Все' ? t.all : item}</option>)}</select><ChevronDown size={14} /></label>
@@ -296,36 +329,69 @@ function MovieDetailsPage() {
   const { movieId } = useParams()
   const { language } = useLanguage()
   const t = useCopy()
+  const { movies, loading } = useMovies()
+  const { sessions } = useSessions(movieId)
   const movie = movies.find((item) => item.id === movieId)
+  if (loading) return <main className="page-shell"><p>Загружаем фильм из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
-  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{movie.genre.join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{movie.description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today} · 20 декабря</p><h2>Выберите удобное время</h2></div><div className="detail-times">{['16:00', '19:30', '22:15'].map((time) => <Link className="detail-time" to={`/booking/${movie.id}`} key={time}><b>{time}</b><span>Зал IMAX · от {movie.price} сом</span></Link>)}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{movie.description}</p></section></main>
+  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{movie.description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{movie.description}</p></section></main>
 }
 
 function CartPage() {
   const t = useCopy()
   const { language } = useLanguage()
-  const { cart, changeSnackQuantity, removeSeat, clearCart } = useCart()
+  const { cart, changeSnackQuantity, removeSeat, clearCart, loading: cartLoading, error: cartError } = useCart()
   const { user } = useAuth()
-  const navigate = useNavigate()
+  const { movies } = useMovies()
   const [paid, setPaid] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [notificationWarning, setNotificationWarning] = useState('')
   const total = cart.seats.reduce((sum, item) => sum + item.price, 0) + cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const submitOrder = (event) => {
+  const submitOrder = async (event) => {
     event.preventDefault()
+    if (sending) return
+    if (cartLoading) { setError('Подождите, пока корзина загрузится.'); return }
     if (!cart.seats.length && !cart.snacks.length) { setError('Сначала добавьте билет или товар в заказ.'); return }
     if (!event.currentTarget.checkValidity()) { setError('Заполните имя, телефон и данные карты, чтобы продолжить оплату.'); return }
     const form = new FormData(event.currentTarget)
     if (!/^\+?[\d\s()-]{10,18}$/.test(String(form.get('phone') || ''))) { setError('Введите номер телефона в международном формате, например +996 555 123 456.'); return }
     if (String(form.get('card') || '').replace(/\D/g, '').length !== 16) { setError('Номер карты должен содержать 16 цифр. Используйте демо-номер 4242 4242 4242 4242.'); return }
     setError('')
-    setPaid(true)
-    clearCart()
+    setSending(true)
+    try {
+      const orderId = `CMX-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+      const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+      const response = await fetch(`${apiUrl}/api/telegram/order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          customerName: String(form.get('name') || user?.name || ''),
+          customerEmail: user?.email || '',
+          phone: String(form.get('phone') || ''),
+          seats: cart.seats,
+          snacks: cart.snacks,
+          total,
+        }),
+      })
+      if (!response.ok) throw new Error(`Telegram API returned ${response.status}`)
+      if (!clearCart()) {
+        setNotificationWarning('Заказ отправлен в Telegram, но не удалось очистить локальную корзину.')
+      }
+      setPaid(true)
+    } catch (checkoutError) {
+      console.error('Order notification failed:', checkoutError)
+      setError('Не удалось отправить заказ в Telegram. Корзина сохранена — попробуйте ещё раз.')
+    } finally {
+      setSending(false)
+    }
   }
-  if (paid) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX TICKETS</p><h1>{t.success}</h1><p>{t.successSub}</p><div className="ticket-code"><Ticket size={17} /><span>CMX-{Date.now().toString().slice(-6)}</span><span className="ticket-status">ОПЛАЧЕНО</span></div><Link to="/profile" className="button button-primary">{t.profile}<ArrowRight size={15} /></Link><Link to="/movies" className="text-link">{t.continue}</Link></div></main>
-  return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId) || movies[0]; const movieTitle = titleFor(movie, language); return <div className="cart-line" key={item.id}><img src={movie.poster} alt="" /><div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
+  if (paid) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX TICKETS</p><h1>{t.success}</h1><p>{t.successSub}</p>{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>CMX-{Date.now().toString().slice(-6)}</span><span className="ticket-status">ОПЛАЧЕНО</span></div><Link to="/profile" className="button button-primary">{t.profile}<ArrowRight size={15} /></Link><Link to="/movies" className="text-link">{t.continue}</Link></div></main>
+  return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId); const movieTitle = movie ? titleFor(movie, language) : item.movieTitle; return <div className="cart-line" key={item.id}>{(movie?.poster || item.moviePoster) && <img src={movie?.poster || item.moviePoster} alt={movieTitle} />}<div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
       <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
       {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
-    </section><section className="panel payment-panel"><p className="eyebrow">ДЕМО-ОПЛАТА</p><h2>Данные для оплаты</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" /><FloatingInput label={t.cardName} name="cardname" autoComplete="cc-name" required /><FloatingInput label={t.cardNumber} name="card" inputMode="numeric" autoComplete="cc-number" required placeholder="0000 0000 0000 0000" /><div className="payment-short-fields"><FloatingInput label={t.expiry} name="expiry" autoComplete="cc-exp" required placeholder="MM/YY" /><FloatingInput label="CVC" name="cvc" inputMode="numeric" required placeholder="•••" /></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" data-testid="checkout-submit">{t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Демо-режим · реальные списания не выполняются</p></form></section></div></main>
+    </section><section className="panel payment-panel"><p className="eyebrow">ДЕМО-ОПЛАТА</p><h2>Данные для оплаты</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" /><FloatingInput label={t.cardName} name="cardname" autoComplete="cc-name" required /><FloatingInput label={t.cardNumber} name="card" inputMode="numeric" autoComplete="cc-number" required placeholder="0000 0000 0000 0000" /><div className="payment-short-fields"><FloatingInput label={t.expiry} name="expiry" autoComplete="cc-exp" required placeholder="MM/YY" /><FloatingInput label="CVC" name="cvc" inputMode="numeric" required placeholder="•••" /></div>{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? 'Отправка…' : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Демо-режим · реальные списания не выполняются</p></form></section></div></main>
 }
 
 function FloatingInput({ label, name, type = 'text', defaultValue = '', ...props }) {
@@ -341,6 +407,7 @@ function FloatingInput({ label, name, type = 'text', defaultValue = '', ...props
 function FavoritesPage() {
   const t = useCopy()
   const { favorites } = useFavorites()
+  const { movies } = useMovies()
   const savedMovies = movies.filter((movie) => favorites.includes(movie.id))
   return <main className="page-shell catalog-page"><div className="page-title"><p className="eyebrow">CINEMAX · COLLECTION</p><h1>{t.favoritesTitle}</h1></div>{savedMovies.length ? <div className="movie-grid">{savedMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}</div> : <div className="empty-state"><span className="empty-icon"><Heart size={24} /></span><h2>{t.emptyFavorites}</h2><p>Нажмите на сердечко на карточке фильма, чтобы сохранить его здесь.</p><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></div>}</main>
 }
@@ -354,13 +421,15 @@ function PasswordChecklist({ value }) {
 
 function AuthPage({ mode }) {
   const t = useCopy()
-  const { user, signIn } = useAuth()
+  const { user, loading, signIn, signUp, signInWithGoogle } = useAuth()
   const navigate = useNavigate()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  if (loading) return <main className="page-shell"><p>Проверяем вход…</p></main>
   if (user) return <Navigate to="/profile" replace />
   const register = mode === 'register'
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') || '').trim()
@@ -372,24 +441,40 @@ function AuthPage({ mode }) {
       return
     }
     if (!email.includes('@')) { setError('Введите корректный адрес электронной почты, например name@example.com.'); return }
-    const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim().toLowerCase()
-    const adminPassword = import.meta.env.VITE_ADMIN_PASSWORD
-    const isConfiguredAdmin = !register && adminEmail && email.toLowerCase() === adminEmail
-    if (isConfiguredAdmin && (!adminPassword || pass !== adminPassword)) {
-      setError('Неверный адрес или пароль администратора.')
-      return
+    setSubmitting(true)
+    setError('')
+    try {
+      if (register) await signUp(String(form.get('name') || '').trim(), email, pass)
+      else await signIn(email, pass)
+      navigate('/profile')
+    } catch (authError) {
+      setError(authError.message || 'Не удалось выполнить вход через Firebase Authentication.')
+    } finally {
+      setSubmitting(false)
     }
-    signIn(email, isConfiguredAdmin ? 'admin' : 'user')
-    navigate('/profile')
   }
-  return <main className="auth-page"><div className="auth-art"><div className="auth-art-orb" /><div className="auth-art-content"><span className="brand-mark"><Clapperboard size={19} /></span><p className="eyebrow">YOUR PRIVATE CINEMA</p><h2>Кино — это<br />больше, чем экран.</h2><p>Бронируйте любимые места и собирайте вечера, которые запомнятся.</p><div className="auth-art-bottom"><span>01</span><i /><span>БЛИЖЕ К ИСТОРИИ</span></div></div></div><section className="auth-form-wrap"><Link to="/" className="auth-back"><ArrowLeft size={15} />CineMax</Link><div className="auth-form-card"><p className="eyebrow">CINEMAX ACCOUNT</p><h1>{register ? t.register : t.login}</h1><p className="auth-subtitle">Войдите, чтобы управлять билетами и избранным.</p><form onSubmit={submit} noValidate className="auth-form">{register && <FloatingInput label={t.name} name="name" autoComplete="name" required />}<FloatingInput label={t.email} name="email" type="email" autoComplete="email" required data-testid="auth-email" /><FloatingInput label={t.password} name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required value={password} onChange={(event) => setPassword(event.target.value)} data-testid="auth-password" /><PasswordChecklist value={register ? password : ''} />{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary auth-submit" data-testid="auth-submit">{register ? t.register : t.login}<ArrowRight size={16} /></button><div className="auth-divider"><span />или<span /></div><button type="button" className="google-button" onClick={() => { signIn('guest@cinemax.demo'); navigate('/profile') }}><span>G</span>Продолжить с Google <small>DEMO</small></button></form><p className="auth-switch">{register ? 'Уже есть аккаунт?' : 'Впервые в CineMax?'} <Link to={register ? '/login' : '/register'}>{register ? t.login : t.register}</Link></p></div><p className="auth-legal">Продолжая, вы соглашаетесь с условиями использования CineMax.</p></section></main>
+  const continueWithGoogle = async () => {
+    setSubmitting(true)
+    setError('')
+    try {
+      await signInWithGoogle()
+      navigate('/profile')
+    } catch (authError) {
+      setError(authError.message || 'Не удалось войти через Google.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return <main className="auth-page"><div className="auth-art"><div className="auth-art-orb" /><div className="auth-art-content"><span className="brand-mark"><Clapperboard size={19} /></span><p className="eyebrow">YOUR PRIVATE CINEMA</p><h2>Кино — это<br />больше, чем экран.</h2><p>Бронируйте любимые места и собирайте вечера, которые запомнятся.</p><div className="auth-art-bottom"><span>01</span><i /><span>БЛИЖЕ К ИСТОРИИ</span></div></div></div><section className="auth-form-wrap"><Link to="/" className="auth-back"><ArrowLeft size={15} />CineMax</Link><div className="auth-form-card"><p className="eyebrow">CINEMAX ACCOUNT</p><h1>{register ? t.register : t.login}</h1><p className="auth-subtitle">Войдите, чтобы управлять билетами и избранным.</p><form onSubmit={submit} noValidate className="auth-form">{register && <FloatingInput label={t.name} name="name" autoComplete="name" required />}<FloatingInput label={t.email} name="email" type="email" autoComplete="email" required data-testid="auth-email" /><FloatingInput label={t.password} name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required value={password} onChange={(event) => setPassword(event.target.value)} data-testid="auth-password" /><PasswordChecklist value={register ? password : ''} />{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary auth-submit" disabled={submitting} data-testid="auth-submit">{register ? t.register : t.login}<ArrowRight size={16} /></button><div className="auth-divider"><span />или<span /></div><button type="button" className="google-button" onClick={continueWithGoogle} disabled={submitting}><span>G</span>Продолжить с Google</button></form><p className="auth-switch">{register ? 'Уже есть аккаунт?' : 'Впервые в CineMax?'} <Link to={register ? '/login' : '/register'}>{register ? t.login : t.register}</Link></p></div><p className="auth-legal">Продолжая, вы соглашаетесь с условиями использования CineMax.</p></section></main>
 }
 
 function ProfilePage() {
   const t = useCopy()
-  const { user, signOut } = useAuth()
+  const { user, loading, signOut } = useAuth()
+  const { orders } = useOrders()
+  if (loading) return <main className="page-shell"><p>Загружаем профиль…</p></main>
   if (!user) return <Navigate to="/login" replace />
-  return <main className="page-shell profile-page"><p className="eyebrow">CINEMAX · ACCOUNT</p><h1>{t.profile}</h1><section className="panel profile-card"><div className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</div><div><h2>{user.name}</h2><p>{user.email}</p><span className="profile-role">{user.role === 'admin' ? 'ADMIN' : 'CINEMAX MEMBER'}</span></div><button className="button button-secondary" onClick={() => { signOut(); window.location.assign('/') }} data-testid="auth-logout"><LogOut size={15} />{t.signOut}</button></section><section className="profile-history"><div><h2>История заказов</h2><p>После покупки билеты и чеки появятся в этом разделе.</p></div><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></section></main>
+  return <main className="page-shell profile-page"><p className="eyebrow">CINEMAX · ACCOUNT</p><h1>{t.profile}</h1><section className="panel profile-card"><div className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</div><div><h2>{user.name}</h2><p>{user.email}</p><span className="profile-role">{user.role === 'admin' ? 'ADMIN' : 'CINEMAX MEMBER'}</span></div><button className="button button-secondary" onClick={() => signOut()} data-testid="auth-logout"><LogOut size={15} />{t.signOut}</button></section><section className="profile-history"><div><h2>История заказов</h2>{orders.length ? orders.map((order) => <p key={order.id}>Заказ {order.id} · {order.total} сом · {order.status}</p>) : <p>Новые заказы отправляются администратору в Telegram и не сохраняются в истории заказов.</p>}</div><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></section></main>
 }
 
 function AdminPage() {
@@ -425,7 +510,8 @@ function ChatBotWidget() {
 }
 
 function App() {
-  return <div className="app"><Header /><AppRouter pages={{ home: <HomePage />, booking: <BookingPage />, catalog: <CatalogPage />, movieDetails: <MovieDetailsPage />, cart: <CartPage />, favorites: <FavoritesPage />, login: <AuthPage mode="login" />, register: <AuthPage mode="register" />, profile: <ProfilePage />, admin: <AdminPage />, notFound: <NotFoundPage /> }} /><ChatBotWidget /><Footer /></div>
+  const { error, clearError } = useFirestoreStatus()
+  return <div className="app"><Header />{error && <div className="firebase-error" role="alert"><span>Firebase: {error}</span><button onClick={clearError} aria-label="Закрыть сообщение">×</button></div>}<AppRouter pages={{ home: <HomePage />, booking: <BookingPage />, catalog: <CatalogPage />, movieDetails: <MovieDetailsPage />, cart: <CartPage />, favorites: <FavoritesPage />, login: <AuthPage mode="login" />, register: <AuthPage mode="register" />, profile: <ProfilePage />, admin: <AdminPage />, notFound: <NotFoundPage /> }} /><ChatBotWidget /><Footer /></div>
 }
 
 export default App

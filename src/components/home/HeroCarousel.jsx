@@ -1,26 +1,25 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { movies, titleFor } from '../../data'
+import { titleFor } from '../../utils/movie'
 import { useLanguage } from '../../contexts'
 
-const featuredIds = ['dune-2', 'interstellar', 'oppenheimer']
-
 const labels = {
-  ru: { tag: 'Премьера недели', action: 'Смотреть сеансы', secondary: 'О фильме' },
-  kg: { tag: 'Аптанын премьерасы', action: 'Сеанстарды көрүү', secondary: 'Фильм жөнүндө' },
-  en: { tag: 'Premiere of the week', action: 'View showtimes', secondary: 'About the film' },
+  ru: { tag: 'Премьера недели', action: 'Смотреть сеансы', secondary: 'О фильме', empty: 'Добавьте фильмы через админ-панель' },
+  kg: { tag: 'Аптанын премьерасы', action: 'Сеанстарды көрүү', secondary: 'Фильм жөнүндө', empty: 'Админ панелинен фильм кошуңуз' },
+  en: { tag: 'Premiere of the week', action: 'View showtimes', secondary: 'About the film', empty: 'Add films in the admin panel' },
 }
 
-export default function HeroCarousel() {
+export default function HeroCarousel({ movies }) {
   const { language } = useLanguage()
   const [activeIndex, setActiveIndex] = useState(0)
   const copy = labels[language] || labels.ru
-  const featuredMovies = featuredIds.map((id) => movies.find((movie) => movie.id === id)).filter(Boolean)
-  const movie = featuredMovies[activeIndex]
+  const featuredMovies = [...movies].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0)).slice(0, 3)
+  const slideIndex = activeIndex % Math.max(featuredMovies.length, 1)
+  const movie = featuredMovies[slideIndex]
   const showSlide = (index) => setActiveIndex((index + featuredMovies.length) % featuredMovies.length)
 
-  if (!movie) return null
+  if (!movie) return <section className="home-hero" aria-label="Избранные фильмы"><div className="home-hero-content"><p className="home-eyebrow">{copy.tag}</p><h1>{copy.empty}</h1></div></section>
 
   return (
     <section
@@ -38,10 +37,10 @@ export default function HeroCarousel() {
         </div>
       </div>
       <div className="home-hero-controls">
-        <div className="home-slide-count"><b>{String(activeIndex + 1).padStart(2, '0')}</b><span />{String(featuredMovies.length).padStart(2, '0')}</div>
+        <div className="home-slide-count"><b>{String(slideIndex + 1).padStart(2, '0')}</b><span />{String(featuredMovies.length).padStart(2, '0')}</div>
         <div className="home-slide-dots" role="group" aria-label="Выбрать слайд">
           {featuredMovies.map((item, index) => (
-            <button key={item.id} className={index === activeIndex ? 'is-active' : ''} onClick={() => showSlide(index)} aria-label={`Слайд ${index + 1}`} aria-pressed={index === activeIndex} />
+            <button key={item.id} className={index === slideIndex ? 'is-active' : ''} onClick={() => showSlide(index)} aria-label={`Слайд ${index + 1}`} aria-pressed={index === slideIndex} />
           ))}
         </div>
         <div className="home-slide-arrows">

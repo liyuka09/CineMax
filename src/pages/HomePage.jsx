@@ -5,19 +5,21 @@ import HeroCarousel from '../components/home/HeroCarousel'
 import HomeSearch from '../components/home/HomeSearch'
 import MovieRail from '../components/home/MovieRail'
 import PromoBlock from '../components/home/PromoBlock'
+import { useMovies } from '../hooks/useFirestoreData'
 
 export default function HomePage() {
   const { language } = useLanguage()
+  const { movies } = useMovies()
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('')
 
   return (
     <main className="home-page page-shell">
-      <HeroCarousel />
+      <HeroCarousel movies={movies} />
       <HomeSearch language={language} value={query} onChange={setQuery} />
-      <CategoryGrid language={language} activeCategory={activeCategory} onSelect={setActiveCategory} />
-      <MovieRail language={language} query={query} activeCategory={activeCategory} onClearCategory={() => setActiveCategory('')} />
-      <PromoBlock language={language} />
+      <CategoryGrid movies={movies} language={language} activeCategory={activeCategory} onSelect={setActiveCategory} />
+      <MovieRail movies={movies} language={language} query={query} activeCategory={activeCategory} onClearCategory={() => setActiveCategory('')} />
+      <PromoBlock movies={movies} language={language} />
     </main>
   )
 }

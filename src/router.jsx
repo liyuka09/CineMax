@@ -17,6 +17,8 @@ export default function AppRouter({ pages }) {
     { path: '/admin', element: pages.admin },
     { path: '/admin/overview', element: pages.admin },
     { path: '/admin/movies', element: pages.admin },
+    { path: '/admin/snacks', element: pages.admin },
+    { path: '/admin/sessions', element: pages.admin },
     { path: '/admin/products', element: pages.admin },
     { path: '/admin/orders', element: pages.admin },
     { path: '/admin/transactions', element: pages.admin },
