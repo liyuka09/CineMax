@@ -66,13 +66,17 @@ npm start
 
 `npm start` запускает frontend и Telegram API одновременно. Остановить оба процесса можно `Ctrl+C`. Для production-сборки запустите `npm run build`.
 
-Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`; для Cloudflare Workers не добавляйте правило `/* /index.html 200` в `_redirects`, так как SPA fallback уже включён в конфигурации assets.
+Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`. Cloudflare Workers настроен в `wrangler.jsonc`: Worker обрабатывает Telegram API и передаёт статические запросы в binding `ASSETS`.
 
-## Telegram-уведомления
+## Cloudflare Workers и Telegram
 
-Telegram работает через Node.js API и не использует Firebase Functions. Для локального запуска добавьте в корневой `.env` `TELEGRAM_BOT_TOKEN` (или существующее имя `TELEGLAM_TOKEN`) и `TELEGRAM_CHAT_ID`, затем выполните `npm start`. После успешного оформления заказа API отправит уведомление боту.
+`wrangler.jsonc` задаёт Worker entrypoint `worker/index.js`, каталог assets `./dist`, binding `ASSETS` и SPA fallback. Путь `/api/telegram/order` использует runtime-переменные Worker и отправляет уведомления в Telegram; остальные запросы проксируются через `env.ASSETS.fetch(request)`.
 
-Для production разместите Node.js backend отдельно от статического сайта, задайте ему `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` и `TELEGRAM_ALLOWED_ORIGIN` (точный адрес сайта). Для frontend укажите `VITE_API_URL` с адресом backend и пересоберите приложение. Не добавляйте токен в переменные `VITE_*`.
+В Cloudflare **Build variables** добавьте значения `VITE_FIREBASE_*`, используемые Vite во время сборки. Это build-time переменные; значения `VITE_*` встраиваются в клиентский bundle. Оставьте `VITE_API_URL` пустым, чтобы production frontend вызывал API этого же Worker.
+
+В Worker **Settings → Variables and Secrets** добавьте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Не добавляйте токен под именем `VITE_*`. Для локального Worker preview скопируйте `.dev.vars.example` в `.dev.vars` и заполните значения; `.dev.vars` игнорируется Git.
+
+Cloudflare Builds могут оставить build command `npm run build` и deploy command `npx wrangler deploy`. Локально `npm run deploy` выполняет обе команды; `npm run preview:worker` запускает Wrangler preview. Для обычной разработки `npm start` по-прежнему запускает Vite и Node.js Telegram API.
 
 ## Переменные окружения
 
@@ -81,8 +85,8 @@ Telegram работает через Node.js API и не использует Fi
 | `TELEGRAM_BOT_TOKEN` | Приватный токен Telegram-бота для Node.js backend |
 | `TELEGLAM_TOKEN` | Поддержка прежнего написания переменной токена |
 | `TELEGRAM_CHAT_ID` | Чат, в который отправлять уведомления |
-| `TELEGRAM_ALLOWED_ORIGIN` | Разрешённый origin сайта для production backend |
-| `VITE_API_URL` | Базовый URL Node.js backend; пустое значение использует Vite proxy локально |
+| `TELEGRAM_ALLOWED_ORIGIN` | Разрешённый origin для локального Node.js backend |
+| `VITE_API_URL` | Базовый URL API; пустое значение использует Vite proxy локально и same-origin Worker в production |
 | `VITE_FIREBASE_API_KEY` | Публичный ключ Firebase Web App |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Домен Firebase Authentication |
 | `VITE_FIREBASE_PROJECT_ID` | Идентификатор проекта Firebase |
