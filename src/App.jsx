@@ -14,7 +14,7 @@ import SessionsPage from './pages/SessionsPage'
 import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
 import { useAllSessions, useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
-import { isUpcomingSession } from './utils/session'
+import { getBishkekDate, isUpcomingSession } from './utils/session'
 
 const words = {
   ru: {
@@ -22,7 +22,7 @@ const words = {
     chooseSeats: 'Выберите места', screen: 'ЭКРАН', selected: 'Выбрано',
     available: 'Свободно', occupied: 'Занято', add: 'Добавить в корзину',
     cart: 'Ваш заказ', emptyCart: 'Пока нет билетов', snacks: 'Добавьте к заказу',
-    total: 'Итого', checkout: 'Оформить заказ', today: 'Сегодня', hall: 'Зал IMAX · 3',
+    total: 'Итого', checkout: 'Оформить заказ', today: 'Сегодня', sessionDate: 'Дата сеанса', hall: 'Зал IMAX · 3',
     ageLabel: 'Возраст', allAges: 'Любой возраст',
     details: 'О фильме', duration: 'мин', rating: 'Рейтинг', movies: 'Фильмы',
     search: 'Поиск фильмов...', all: 'Все жанры', sort: 'Сначала популярные',
@@ -48,7 +48,7 @@ const words = {
     chooseSeats: 'Орун тандаңыз', screen: 'ЭКРАН', selected: 'Тандалды',
     available: 'Бош', occupied: 'Бош эмес', add: 'Себетке кошуу',
     cart: 'Буйрутмаңыз', emptyCart: 'Азырынча билет жок', snacks: 'Буйрутмага кошуңуз',
-    total: 'Жалпы', checkout: 'Буйрутманы бүтүрүү', today: 'Бүгүн', hall: 'IMAX зал · 3',
+    total: 'Жалпы', checkout: 'Буйрутманы бүтүрүү', today: 'Бүгүн', sessionDate: 'Сеанс күнү', hall: 'IMAX зал · 3',
     ageLabel: 'Жаш чеги', allAges: 'Бардык курак',
     details: 'Фильм жөнүндө', duration: 'мүн', rating: 'Рейтинг', movies: 'Фильмдер',
     search: 'Фильм издөө...', all: 'Бардык жанрлар', sort: 'Популярдуулугу боюнча',
@@ -74,7 +74,7 @@ const words = {
     chooseSeats: 'Choose your seats', screen: 'SCREEN', selected: 'Selected',
     available: 'Available', occupied: 'Occupied', add: 'Add to cart',
     cart: 'Your order', emptyCart: 'No tickets yet', snacks: 'Make it a movie night',
-    total: 'Total', checkout: 'Checkout', today: 'Today', hall: 'IMAX Hall · 3',
+    total: 'Total', checkout: 'Checkout', today: 'Today', sessionDate: 'Show date', hall: 'IMAX Hall · 3',
     ageLabel: 'Age rating', allAges: 'Any age',
     details: 'About the movie', duration: 'min', rating: 'Rating', movies: 'Movies',
     search: 'Search movies...', all: 'All genres', sort: 'Most popular',
@@ -236,6 +236,7 @@ function BookingPage() {
     setBookingError('')
   }
   const displayDate = session?.date ? new Date(`${session.date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : ''
+  const dateCaption = session?.date === getBishkekDate(now) ? t.today : t.sessionDate
   const sessionLocale = language === 'kg' ? 'ky-KG' : language === 'en' ? 'en-US' : 'ru-RU'
   return (
     <main className="booking-page page-shell" id="booking">
@@ -256,7 +257,7 @@ function BookingPage() {
           <p className="genre-line">{genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(' · ')}</p>
           <div className="divider" />
           <p className="panel-caption">{t.chooseSeats}</p>
-          <div className="session-date"><span className="date-tile"><b>{displayDate ? displayDate.split(' ')[0] : '—'}</b><small>{displayDate ? displayDate.split(' ')[1]?.slice(0, 3).toUpperCase() : '—'}</small></span><span>{t.today}<small>{displayDate || 'Нет сеансов'} · Бишкек</small></span></div>
+          <div className="session-date"><span className="date-tile"><b>{displayDate ? displayDate.split(' ')[0] : '—'}</b><small>{displayDate ? displayDate.split(' ')[1]?.slice(0, 3).toUpperCase() : '—'}</small></span><span>{dateCaption}<small>{displayDate || 'Нет сеансов'} · Бишкек</small></span></div>
           <div className="time-list">{sessions.map((item) => <button key={item.id} className={session?.id === item.id ? 'time-chip active' : 'time-chip'} onClick={() => setSelectedSessionId(item.id)}>{item.time}<small>{new Date(`${item.date}T12:00:00`).toLocaleDateString(sessionLocale, { day: 'numeric', month: 'short' })}</small></button>)}</div>
           {!sessionsLoading && !sessions.length && <p className="cart-empty-line">{t.noSessions}</p>}
           <div className="hall-info"><Ticket size={14} /><span>{session?.hall || t.hall}</span><span className="hall-price">{seatPrice} сом</span></div>
