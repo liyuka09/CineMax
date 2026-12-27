@@ -6,7 +6,7 @@ import {
   Clock3, Film, Heart, Languages, LogOut, Menu, MessageCircle, Moon, Search,
   ShoppingCart, SlidersHorizontal, Sparkles, Star, Sun, Ticket, UserRound, X,
 } from 'lucide-react'
-import { genresForMovie, movieMatchesGenre, normalizeGenres, titleFor } from './utils/movie'
+import { descriptionFor, genresForMovie, movieMatchesGenre, normalizeGenres, titleFor } from './utils/movie'
 import { useAuth, useCart, useFavorites, useFirestoreStatus, useLanguage, useTheme } from './contexts'
 import AppRouter from './router'
 import HomePage from './pages/HomePage'
@@ -344,7 +344,8 @@ function MovieDetailsPage() {
   const movie = movies.find((item) => item.id === movieId)
   if (loading) return <main className="page-shell"><p>Загружаем фильм из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
-  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{movie.description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{movie.description}</p></section></main>
+  const description = descriptionFor(movie, language)
+  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{description}</p></section></main>
 }
 
 function CartPage() {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { titleFor } from '../../utils/movie'
+import { descriptionFor, titleFor } from '../../utils/movie'
 import { useLanguage } from '../../contexts'
 
 const labels = {
@@ -30,7 +30,7 @@ export default function HeroCarousel({ movies }) {
       <div className="home-hero-content" key={movie.id}>
         <p className="home-eyebrow"><span className="home-live-dot" />{copy.tag} <span>·</span> {movie.year}</p>
         <h1>{titleFor(movie, language)}</h1>
-        <p className="home-hero-description">{movie.description}</p>
+        <p className="home-hero-description">{descriptionFor(movie, language)}</p>
         <div className="home-hero-actions">
           <Link className="button button-primary" to={`/booking/${movie.id}`}>{copy.action}<ArrowRight size={16} /></Link>
           <Link className="home-hero-secondary" to={`/movies/${movie.id}`}><Play size={15} />{copy.secondary}</Link>

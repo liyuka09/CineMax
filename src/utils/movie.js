@@ -1,4 +1,20 @@
+import { movieDescriptions } from './movieDescriptions.js'
+
 export const titleFor = (movie, language) => movie?.title?.[language] || movie?.title?.ru || ''
+
+export const descriptionFor = (movie, language) => {
+  const description = movie?.description
+  if (description && typeof description === 'object' && description[language]) {
+    return description[language]
+  }
+
+  const builtInDescription = movieDescriptions[movie?.id]?.[language]
+  if (builtInDescription) return builtInDescription
+
+  if (typeof description === 'string') return description
+  if (!description || typeof description !== 'object') return ''
+  return description.ru || description.en || description.kg || ''
+}
 
 const genreAliases = {
   фантастика: 'Фантастика',

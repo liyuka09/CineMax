@@ -5,7 +5,7 @@ import {
   MoreHorizontal, Pencil, Plus, Search, Settings, ShoppingBag, Ticket, Trash2, TrendingUp, X,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { genresForMovie, normalizeGenres, titleFor } from '../utils/movie'
+import { descriptionFor, genresForMovie, normalizeGenres, titleFor } from '../utils/movie'
 import { useAuth, useFirestoreStatus, useLanguage } from '../contexts'
 import { useAllSessions, useMovies, useOrders, useSnacks } from '../hooks/useFirestoreData'
 import { removeMovie, removeSession, removeSnack, saveMovie, saveSession, saveSnack } from '../services/firestore'
@@ -32,7 +32,9 @@ const initialForm = {
   rating: '8.0',
   price: '400',
   age: '12+',
-  description: '',
+  descriptionRu: '',
+  descriptionKg: '',
+  descriptionEn: '',
   poster: '',
   backdrop: '',
   duration: '120',
@@ -80,7 +82,9 @@ export default function AdminDashboard() {
       rating: String(movie.rating),
       price: String(movie.price),
       age: movie.age,
-      description: movie.description,
+      descriptionRu: descriptionFor(movie, 'ru'),
+      descriptionKg: descriptionFor(movie, 'kg'),
+      descriptionEn: descriptionFor(movie, 'en'),
       poster: movie.poster || '',
       backdrop: movie.backdrop || '',
       duration: String(movie.duration || 120),
@@ -101,7 +105,11 @@ export default function AdminDashboard() {
       rating: Number(form.rating),
       price: Number(form.price),
       age: form.age,
-      description: form.description,
+      description: {
+        ru: form.descriptionRu,
+        kg: form.descriptionKg,
+        en: form.descriptionEn,
+      },
       poster: form.poster,
       backdrop: form.backdrop,
       duration: Number(form.duration),
@@ -328,7 +336,7 @@ function AdminModal({ modal, form, setForm, onClose, onSave, onDelete, language 
     return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="admin-modal admin-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><span className="admin-confirm-icon"><Trash2 size={20} /></span><h2 id="admin-modal-title">Удалить фильм?</h2><p>Фильм «{movieTitle}» будет удалён из каталога Firebase.</p><div><button className="button button-secondary" onClick={onClose}>Отмена</button><button className="button admin-danger-button" onClick={onDelete} data-testid="admin-delete">Удалить</button></div></section></div>
   }
   if (modal.type === 'details') {
-    return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="admin-modal admin-details-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><img src={modal.movie.poster} alt={`Постер фильма «${movieTitle}»`} /><div><span className="home-section-kicker">КАРТОЧКА ФИЛЬМА</span><h2 id="admin-modal-title">{movieTitle}</h2><p>{modal.movie.year} · {genresForMovie(modal.movie).join(' / ')} · {modal.movie.age}</p><p>{modal.movie.description}</p><strong>{modal.movie.price} сом · рейтинг {modal.movie.rating}</strong></div></section></div>
+    return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="admin-modal admin-details-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><img src={modal.movie.poster} alt={`Постер фильма «${movieTitle}»`} /><div><span className="home-section-kicker">КАРТОЧКА ФИЛЬМА</span><h2 id="admin-modal-title">{movieTitle}</h2><p>{modal.movie.year} · {genresForMovie(modal.movie).join(' / ')} · {modal.movie.age}</p><p>{descriptionFor(modal.movie, language)}</p><strong>{modal.movie.price} сом · рейтинг {modal.movie.rating}</strong></div></section></div>
   }
-  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="admin-modal admin-editor-modal" onSubmit={onSave} role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" type="button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><span className="home-section-kicker">КАТАЛОГ ФИЛЬМОВ</span><h2 id="admin-modal-title">{modal.type === 'edit' ? 'Редактировать фильм' : 'Добавить фильм'}</h2><label>Название<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label><div className="admin-form-grid"><label>Жанры<input required value={form.genre} onChange={(event) => setForm({ ...form, genre: event.target.value })} placeholder="Драма, Фантастика" /></label><label>Год<input required type="number" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label><label>Рейтинг<input required type="number" min="0" max="10" step=".1" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Цена билета<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Длительность, мин<input required type="number" min="1" value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} /></label><label>Возрастной рейтинг<select value={form.age} onChange={(event) => setForm({ ...form, age: event.target.value })}><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select></label></div><label>Постер URL<input type="url" value={form.poster} onChange={(event) => setForm({ ...form, poster: event.target.value })} /></label><label>Фон URL<input type="url" value={form.backdrop} onChange={(event) => setForm({ ...form, backdrop: event.target.value })} /></label><label>Описание<textarea rows="3" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label><div className="admin-modal-actions"><button className="button button-secondary" type="button" onClick={onClose}>Отмена</button><button className="button button-primary" type="submit">{modal.type === 'edit' ? 'Сохранить изменения' : 'Добавить фильм'}</button></div></form></div>
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="admin-modal admin-editor-modal" onSubmit={onSave} role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" type="button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><span className="home-section-kicker">КАТАЛОГ ФИЛЬМОВ</span><h2 id="admin-modal-title">{modal.type === 'edit' ? 'Редактировать фильм' : 'Добавить фильм'}</h2><label>Название<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label><div className="admin-form-grid"><label>Жанры<input required value={form.genre} onChange={(event) => setForm({ ...form, genre: event.target.value })} placeholder="Драма, Фантастика" /></label><label>Год<input required type="number" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label><label>Рейтинг<input required type="number" min="0" max="10" step=".1" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Цена билета<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Длительность, мин<input required type="number" min="1" value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} /></label><label>Возрастной рейтинг<select value={form.age} onChange={(event) => setForm({ ...form, age: event.target.value })}><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select></label></div><label>Постер URL<input type="url" value={form.poster} onChange={(event) => setForm({ ...form, poster: event.target.value })} /></label><label>Фон URL<input type="url" value={form.backdrop} onChange={(event) => setForm({ ...form, backdrop: event.target.value })} /></label><label>Описание на русском<textarea rows="3" value={form.descriptionRu} onChange={(event) => setForm({ ...form, descriptionRu: event.target.value })} /></label><label>Описание на кыргызском<textarea rows="3" value={form.descriptionKg} onChange={(event) => setForm({ ...form, descriptionKg: event.target.value })} /></label><label>Описание на английском<textarea rows="3" value={form.descriptionEn} onChange={(event) => setForm({ ...form, descriptionEn: event.target.value })} /></label><div className="admin-modal-actions"><button className="button button-secondary" type="button" onClick={onClose}>Отмена</button><button className="button button-primary" type="submit">{modal.type === 'edit' ? 'Сохранить изменения' : 'Добавить фильм'}</button></div></form></div>
 }

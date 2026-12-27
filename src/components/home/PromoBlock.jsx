@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { titleFor } from '../../utils/movie'
+import { descriptionFor, titleFor } from '../../utils/movie'
 
 const copy = {
   ru: { tag: 'Фильм месяца', title: 'Время для большой истории', action: 'Выбрать сеанс' },
@@ -25,7 +25,7 @@ export default function PromoBlock({ movies, language }) {
         <p className="home-section-kicker">{text.tag} <span>·</span> {movie.year}</p>
         <h2>{titleFor(movie, language)}</h2>
         <p className="home-promo-headline">{text.title}</p>
-        <p className="home-promo-description">{movie.description}</p>
+        <p className="home-promo-description">{descriptionFor(movie, language)}</p>
         <Link className="button button-primary" to={`/booking/${movie.id}`}>{text.action}<ArrowRight size={16} /></Link>
       </div>
       <div className="home-promo-indicators" role="group" aria-label="Выбрать фильм месяца">
