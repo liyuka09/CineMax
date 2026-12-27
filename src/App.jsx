@@ -405,7 +405,12 @@ function CartPage() {
           total,
         }),
       })
-      if (!response.ok) throw new Error(`Telegram API returned ${response.status}`)
+      if (response.status === 503) {
+        throw new Error('Заказы временно не отправляются: администратору нужно настроить Telegram.')
+      }
+      if (response.status === 502) throw new Error('Telegram не принял заказ. Попробуйте позже.')
+      if (response.status === 429) throw new Error('Слишком много попыток. Подождите немного и повторите.')
+      if (!response.ok) throw new Error(`Сервис заказов вернул ошибку (${response.status}).`)
       if (!clearCart()) {
         setNotificationWarning('Заказ отправлен в Telegram, но не удалось очистить локальную корзину.')
       }
@@ -413,7 +418,10 @@ function CartPage() {
       setSubmitted(true)
     } catch (checkoutError) {
       console.error('Order notification failed:', checkoutError)
-      setError('Не удалось отправить заказ в Telegram. Корзина сохранена — попробуйте ещё раз.')
+      const message = checkoutError instanceof TypeError
+        ? 'Не удалось связаться с сервисом заказов.'
+        : checkoutError instanceof Error ? checkoutError.message : 'Не удалось отправить заказ.'
+      setError(`${message} Корзина сохранена, оплата не списана.`)
     } finally {
       setSending(false)
     }

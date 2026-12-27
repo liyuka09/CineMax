@@ -79,7 +79,7 @@ npm start
 
 В Cloudflare **Build variables** добавьте значения `VITE_FIREBASE_*`, используемые Vite во время сборки. Это build-time переменные; значения `VITE_*` встраиваются в клиентский bundle. Оставьте `VITE_API_URL` пустым, чтобы production frontend вызывал API этого же Worker.
 
-В Worker **Settings → Variables and Secrets** добавьте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Не добавляйте токены или AI-ключ под именем `VITE_*`. Файл `.dev.vars` игнорируется Git.
+Оформление заказа сейчас не принимает оплату банковской картой: оно только отправляет данные заказа администратору в Telegram, деньги не списываются. Для Cloudflare Worker в **Settings → Variables and Secrets** задайте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Если любой из них не настроен, Worker вернёт `503`, а отправка заказа завершится ошибкой. Не добавляйте токены или AI-ключ под именем `VITE_*`. Файл `.dev.vars` игнорируется Git.
 
 Cloudflare Builds могут оставить build command `npm run build` и deploy command `npx wrangler deploy`. Локально `npm run deploy` выполняет обе команды; `npm run preview:worker` запускает Wrangler preview. Для обычной разработки `npm start` по-прежнему запускает Vite и Node.js Telegram API.
 
