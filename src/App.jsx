@@ -184,7 +184,7 @@ function BookingPage() {
   const { seats: sessionSeats } = useSessionSeats(session?.id)
   const { snacks } = useSnacks()
   const [selected, setSelected] = useState([])
-  const { cart, addSeats, addSnack, count, loading: cartLoading } = useCart()
+  const { cart, addSeats, addSnack, count, loading: cartLoading, removeSeatsForOtherMovies } = useCart()
   const [bookingError, setBookingError] = useState('')
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -199,6 +199,11 @@ function BookingPage() {
     cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
   useEffect(() => setSelectedSessionId(searchParams.get('session') || ''), [movieId, searchParams])
   useEffect(() => setSelected([]), [movieId, session?.id])
+  useEffect(() => {
+    if (!movie?.id) return
+    const updated = removeSeatsForOtherMovies(movie.id)
+    setBookingError(updated ? '' : 'Не удалось обновить корзину. Предыдущие билеты сохранены.')
+  }, [movie?.id, removeSeatsForOtherMovies])
   if (moviesLoading) return <main className="page-shell"><p>Загружаем афишу из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
   const toggleSeat = (seat) => {

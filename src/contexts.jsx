@@ -179,10 +179,15 @@ function LocalCartProvider({ children }) {
     ...cart,
     seats: cart.seats.filter((item) => item.id !== seatId),
   }), [cart, persist])
+  const removeSeatsForOtherMovies = useCallback((movieId) => {
+    const seats = cart.seats.filter((item) => item.movieId === movieId)
+    if (seats.length === cart.seats.length) return true
+    return persist({ ...cart, seats })
+  }, [cart, persist])
   const clearCart = useCallback(() => persist(emptyCart), [persist])
   const count = cart.seats.length + cart.snacks.reduce((sum, item) => sum + item.quantity, 0)
-  const value = useMemo(() => ({ cart, loading, error, addSeats, addSnack, changeSnackQuantity, removeSeat, clearCart, count }), [
-    cart, loading, error, addSeats, addSnack, changeSnackQuantity, removeSeat, clearCart, count,
+  const value = useMemo(() => ({ cart, loading, error, addSeats, addSnack, changeSnackQuantity, removeSeat, removeSeatsForOtherMovies, clearCart, count }), [
+    cart, loading, error, addSeats, addSnack, changeSnackQuantity, removeSeat, removeSeatsForOtherMovies, clearCart, count,
   ])
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }
