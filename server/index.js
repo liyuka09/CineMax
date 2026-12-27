@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 
 const port = Number(process.env.PORT || 3001)
-const token = (process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGLAM_TOKEN || '')
+const token = (process.env.TELEGRAM_TOKEN || process.env.TELEGRAM_BOT_TOKEN || process.env.TELEGLAM_TOKEN || '')
   .trim()
   .replace(/^\[|\]$/g, '')
 const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim()

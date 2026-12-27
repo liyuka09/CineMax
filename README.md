@@ -79,7 +79,7 @@ npm start
 
 В Cloudflare **Build variables** добавьте значения `VITE_FIREBASE_*`, используемые Vite во время сборки. Это build-time переменные; значения `VITE_*` встраиваются в клиентский bundle. Оставьте `VITE_API_URL` пустым, чтобы production frontend вызывал API этого же Worker.
 
-Оформление заказа сейчас не принимает оплату банковской картой: оно только отправляет данные заказа администратору в Telegram, деньги не списываются. Для Cloudflare Worker в **Settings → Variables and Secrets** задайте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Если любой из них не настроен, Worker вернёт `503`, а отправка заказа завершится ошибкой. Не добавляйте токены или AI-ключ под именем `VITE_*`. Файл `.dev.vars` игнорируется Git.
+Оформление заказа сейчас не принимает оплату банковской картой: оно только отправляет данные заказа администратору в Telegram, деньги не списываются. Для Cloudflare Worker в **Settings → Variables and Secrets** задайте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_TOKEN` как runtime secret. Worker также поддерживает `TELEGRAM_BOT_TOKEN` для совместимости. Если токен или chat ID не настроен, Worker вернёт `503`, а отправка заказа завершится ошибкой. Не добавляйте токены или AI-ключ под именем `VITE_*`. Файл `.dev.vars` игнорируется Git.
 
 Cloudflare Builds могут оставить build command `npm run build` и deploy command `npx wrangler deploy`. Локально `npm run deploy` выполняет обе команды; `npm run preview:worker` запускает Wrangler preview. Для обычной разработки `npm start` по-прежнему запускает Vite и Node.js Telegram API.
 
@@ -87,8 +87,9 @@ Cloudflare Builds могут оставить build command `npm run build` и d
 
 | Имя | Назначение |
 | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Приватный токен Telegram-бота для Node.js backend |
-| `TELEGLAM_TOKEN` | Поддержка прежнего написания переменной токена |
+| `TELEGRAM_TOKEN` | Приватный токен Telegram для Worker и Node.js backend |
+| `TELEGRAM_BOT_TOKEN` | Устаревшее имя токена, поддерживается для совместимости |
+| `TELEGLAM_TOKEN` | Устаревшее имя с опечаткой, поддерживается только локальным Node.js backend |
 | `TELEGRAM_CHAT_ID` | Чат, в который отправлять уведомления |
 | `TELEGRAM_ALLOWED_ORIGIN` | Разрешённый origin для локального Node.js backend |
 | `AI_API_URL` | Полный HTTPS URL OpenAI-совместимого endpoint `/chat/completions` |

@@ -192,6 +192,7 @@ async function sendChatReply(request, env) {
 
 async function sendTelegramOrder(request, env) {
   const url = new URL(request.url)
+  const telegramToken = env.TELEGRAM_TOKEN || env.TELEGRAM_BOT_TOKEN
   if (request.headers.get('Origin') !== url.origin) {
     return jsonResponse(403, { error: 'Origin is not allowed.' })
   }
@@ -199,7 +200,7 @@ async function sendTelegramOrder(request, env) {
     return jsonResponse(415, { error: 'Content-Type must be application/json.' })
   }
   if (isRateLimited(request)) return jsonResponse(429, { error: 'Too many requests.' })
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+  if (!telegramToken || !env.TELEGRAM_CHAT_ID) {
     console.error('Telegram runtime variables are not configured.')
     return jsonResponse(503, { error: 'Telegram notifications are not configured.' })
   }
@@ -231,7 +232,7 @@ async function sendTelegramOrder(request, env) {
 
   let telegramResponse
   try {
-    telegramResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    telegramResponse = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
