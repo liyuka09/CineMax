@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { descriptionFor, genreLabel, genresForMovie, normalizeGenres, titleFor } from '../utils/movie'
+import { getBishkekDate, getNextShowtime } from '../utils/session'
 import { useAuth, useFirestoreStatus, useLanguage } from '../contexts'
 import { useAllSessions, useHalls, useMovies, useOrders, useSnacks } from '../hooks/useFirestoreData'
 import { removeHall, removeMovie, removeSession, removeSnack, saveHall, saveMovie, saveSession, saveSnack } from '../services/firestore'
@@ -45,10 +46,10 @@ export default function AdminDashboard() {
   const { user, loading: authLoading, signOut } = useAuth()
   const { language } = useLanguage()
   const { reportError } = useFirestoreStatus()
-  const { movies } = useMovies()
+  const { movies, loading: moviesLoading } = useMovies()
   const { snacks } = useSnacks()
-  const { halls } = useHalls()
-  const { sessions } = useAllSessions()
+  const { halls, loading: hallsLoading } = useHalls()
+  const { sessions, loading: sessionsLoading } = useAllSessions()
   const { orders } = useOrders()
   const location = useLocation()
   const navigate = useNavigate()
@@ -156,7 +157,7 @@ export default function AdminDashboard() {
         {activeSection === 'overview' && <OverviewDashboard movieCount={movies.length} orders={periodOrders} />}
         {(activeSection === 'movies' || activeSection === 'products') && <MovieManagement movies={movies} language={language} onCreate={openCreate} onEdit={openEdit} onDetails={(movie) => setModal({ type: 'details', movie })} onDelete={(movie) => setModal({ type: 'delete', movie })} />}
         {activeSection === 'snacks' && <SnackManagement snacks={snacks} onSave={async (snack) => { try { await saveSnack(snack) } catch (error) { reportError(error); throw error } }} onDelete={async (id) => { try { await removeSnack(id) } catch (error) { reportError(error); throw error } }} />}
-        {activeSection === 'sessions' && <SessionManagement movies={movies} sessions={sessions} halls={halls} onSave={async (session) => { try { await saveSession(session) } catch (error) { reportError(error); throw error } }} onDelete={async (id) => { try { await removeSession(id) } catch (error) { reportError(error); throw error } }} />}
+        {activeSection === 'sessions' && <SessionManagement movies={movies} sessions={sessions} halls={halls} loading={moviesLoading || hallsLoading || sessionsLoading} onSave={async (session) => { try { await saveSession(session) } catch (error) { reportError(error); throw error } }} onDelete={async (id) => { try { await removeSession(id) } catch (error) { reportError(error); throw error } }} />}
         {activeSection === 'halls' && <HallManagement halls={halls} onSave={async (hall) => { try { await saveHall(hall) } catch (error) { reportError(error); throw error } }} onDelete={async (id) => { try { await removeHall(id) } catch (error) { reportError(error); throw error } }} />}
         {(activeSection === 'orders' || activeSection === 'transactions') && <OperationsPage />}
         {activeSection === 'reports' && <SimpleAdminPage title="Отчёты" description="Сводные отчёты по билетам, сеансам и продажам бара." />}
@@ -279,20 +280,32 @@ function SnackManagement({ snacks, onSave, onDelete }) {
   return <section className="admin-panel admin-movie-management"><div className="admin-management-heading"><div><span>КАТАЛОГ</span><h2>Снеки кинотеатра</h2><p>Позиции сохраняются в коллекции snacks Firebase</p></div></div><form onSubmit={submit} className="admin-inline-form"><label>Название<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Описание<input value={form.detail} onChange={(event) => setForm({ ...form, detail: event.target.value })} /></label><label>Цена<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><button className="button button-primary" type="submit" data-testid="admin-add"><Plus size={15} />Добавить позицию</button></form>{error && <p className="form-error" role="alert">{error}</p>}<div className="admin-simple-list">{snacks.map((snack) => <div key={snack.id}><span><b>{snack.name}</b><small>{snack.detail}</small></span><strong>{snack.price} сом</strong><button className="admin-row-actions" onClick={() => onDelete(snack.id)} aria-label={`Удалить ${snack.name}`} data-testid="admin-delete"><Trash2 size={14} /></button></div>)}{!snacks.length && <p className="admin-no-results">В Firebase пока нет снеков. Добавьте первую позицию.</p>}</div></section>
 }
 
-function SessionManagement({ movies, sessions, halls, onSave, onDelete }) {
-  const [form, setForm] = useState({ movieId: '', date: new Date().toISOString().slice(0, 10), time: '19:30', hall: '', price: '' })
+function createSessionForm() {
+  return { movieId: '', ...getNextShowtime(), hallId: '', price: '' }
+}
+
+function SessionManagement({ movies, sessions, halls, loading, onSave, onDelete }) {
+  const [form, setForm] = useState(createSessionForm)
   const [error, setError] = useState('')
   const submit = async (event) => {
     event.preventDefault()
     try {
-      await onSave({ ...form, price: Number(form.price) })
+      const movie = movies.find((item) => item.id === form.movieId)
+      const hall = halls.find((item) => item.id === form.hallId)
+      if (!movie || !hall) throw new Error('Выберите фильм и зал.')
+      await onSave({
+        ...form,
+        hall: hall.name,
+        duration: Number(movie.duration ?? 120),
+        price: Number(form.price),
+      })
       setError('')
-      setForm({ movieId: '', date: new Date().toISOString().slice(0, 10), time: '19:30', hall: '', price: '' })
+      setForm(createSessionForm())
     } catch (saveError) {
       setError(saveError.message || 'Не удалось сохранить сеанс.')
     }
   }
-  return <section className="admin-panel admin-movie-management"><div className="admin-management-heading"><div><span>РАСПИСАНИЕ</span><h2>Сеансы и залы</h2><p>Сеансы и бронирования хранятся в Firebase</p></div></div>{movies.length ? <form onSubmit={submit} className="admin-inline-form"><label>Фильм<select required value={form.movieId} onChange={(event) => { const movie = movies.find((item) => item.id === event.target.value); setForm({ ...form, movieId: event.target.value, price: form.price || String(movie?.price || '') }) }}><option value="">Выберите фильм</option>{movies.map((movie) => <option value={movie.id} key={movie.id}>{titleFor(movie, 'ru')}</option>)}</select></label><label>Дата<input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} /></label><label>Время<input required type="time" value={form.time} onChange={(event) => setForm({ ...form, time: event.target.value })} /></label><label>Зал<select required value={form.hall} onChange={(event) => setForm({ ...form, hall: event.target.value })}><option value="">Выберите зал</option>{halls.map((hall) => <option value={hall.name} key={hall.id}>{hall.name}</option>)}</select></label><label>Цена<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><button className="button button-primary" type="submit" disabled={!halls.length} data-testid="admin-add"><Plus size={15} />Добавить сеанс</button></form> : <p className="admin-no-results">Сначала добавьте фильм в разделе «Фильмы и карточки».</p>}{!halls.length && movies.length > 0 && <p className="admin-no-results">Сначала создайте зал в разделе «Управление залами».</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="admin-simple-list">{sessions.map((session) => <div key={session.id}><span><b>{titleFor(movies.find((movie) => movie.id === session.movieId), 'ru') || 'Фильм удалён'}</b><small>{session.date} · {session.time} · {session.hall}</small></span><strong>{session.price} сом</strong><button className="admin-row-actions" onClick={() => onDelete(session.id)} aria-label="Удалить сеанс" data-testid="admin-delete"><Trash2 size={14} /></button></div>)}{!sessions.length && <p className="admin-no-results">Сеансов в Firebase пока нет.</p>}</div></section>
+  return <section className="admin-panel admin-movie-management"><div className="admin-management-heading"><div><span>РАСПИСАНИЕ</span><h2>Сеансы и залы</h2><p>Сеансы и бронирования хранятся в Firebase</p></div></div>{loading && <p className="admin-no-results" role="status">Загружаем фильмы, залы и расписание…</p>}{movies.length ? <form onSubmit={submit} className="admin-inline-form"><label>Фильм<select required value={form.movieId} onChange={(event) => { const movie = movies.find((item) => item.id === event.target.value); setForm({ ...form, movieId: event.target.value, price: movie ? String(movie.price ?? '') : '' }) }}><option value="">Выберите фильм</option>{movies.map((movie) => <option value={movie.id} key={movie.id}>{titleFor(movie, 'ru')}</option>)}</select></label><label>Дата<input required type="date" min={getBishkekDate()} value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} /></label><label>Время<input required type="time" value={form.time} onChange={(event) => setForm({ ...form, time: event.target.value })} /></label><label>Зал<select required value={form.hallId} onChange={(event) => setForm({ ...form, hallId: event.target.value })}><option value="">Выберите зал</option>{halls.map((hall) => <option value={hall.id} key={hall.id}>{hall.name}</option>)}</select></label><label>Цена<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><button className="button button-primary" type="submit" disabled={loading || !halls.length} data-testid="admin-add"><Plus size={15} />Добавить сеанс</button></form> : <p className="admin-no-results">Сначала добавьте фильм в разделе «Фильмы и карточки».</p>}{!halls.length && movies.length > 0 && !loading && <p className="admin-no-results">Сначала создайте зал в разделе «Управление залами».</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="admin-simple-list">{sessions.map((session) => <div key={session.id}><span><b>{titleFor(movies.find((movie) => movie.id === session.movieId), 'ru') || 'Фильм удалён'}</b><small>{session.date} · {session.time} · {session.hall}</small></span><strong>{session.price} сом</strong><button className="admin-row-actions" onClick={() => onDelete(session.id)} aria-label="Удалить сеанс" data-testid="admin-delete"><Trash2 size={14} /></button></div>)}{!sessions.length && <p className="admin-no-results">Сеансов в Firebase пока нет.</p>}</div></section>
 }
 
 function HallManagement({ halls, onSave, onDelete }) {

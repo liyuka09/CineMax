@@ -1,7 +1,9 @@
 import {
-  collection, deleteDoc, doc, onSnapshot, query, setDoc, Timestamp, where,
+  collection, deleteDoc, doc, getDocsFromServer, onSnapshot, query, setDoc, Timestamp, where,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
+import { findScheduleConflict, getSessionStartTime } from '../utils/session'
+import { titleFor } from '../utils/movie'
 
 function requireFirestore() {
   if (!firestore) throw new Error('Firebase не настроен. Заполните переменные VITE_FIREBASE_* в .env.')
@@ -89,8 +91,45 @@ export async function removeHall(id) {
 
 export async function saveSession(session, id) {
   const db = requireFirestore()
+  const [sessionsSnapshot, moviesSnapshot, hallsSnapshot] = await Promise.all([
+    getDocsFromServer(collection(db, 'sessions')),
+    getDocsFromServer(collection(db, 'movies')),
+    getDocsFromServer(collection(db, 'halls')),
+  ])
+  const sessions = sessionsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+  const movies = moviesSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+  const halls = hallsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+  const movie = movies.find((item) => item.id === session.movieId)
+  const hall = halls.find((item) => item.id === session.hallId)
+
+  if (!movie) throw new Error('Выбранный фильм больше недоступен. Обновите страницу и выберите фильм снова.')
+  if (!hall) throw new Error('Выбранный зал больше недоступен. Обновите страницу и выберите зал снова.')
+  const startTime = getSessionStartTime(session)
+  if (startTime === null) throw new Error('Укажите корректные дату и время сеанса.')
+  if (startTime <= Date.now()) throw new Error('Нельзя создать сеанс в прошлом.')
+
+  const duration = Number(movie.duration ?? 120)
+  if (!Number.isFinite(duration) || duration <= 0) throw new Error('У выбранного фильма не указана корректная длительность.')
+  const price = Number(session.price)
+  if (!Number.isFinite(price) || price < 0) throw new Error('Укажите корректную цену билета.')
+
+  const scheduledSession = {
+    ...session,
+    movieId: movie.id,
+    hallId: hall.id,
+    hall: hall.name,
+    duration,
+    price,
+  }
+  const conflict = findScheduleConflict(scheduledSession, sessions, movies, id)
+  if (conflict) {
+    const conflictingMovie = movies.find((item) => item.id === conflict.movieId)
+    const conflictingTitle = titleFor(conflictingMovie, 'ru') || 'другой фильм'
+    throw new Error(`В зале «${hall.name}» уже запланирован показ «${conflictingTitle}» (${conflict.date} в ${conflict.time}). Выберите другое время или зал.`)
+  }
+
   const ref = id ? doc(db, 'sessions', id) : doc(collection(db, 'sessions'))
-  await setDoc(ref, { ...session, updatedAt: Timestamp.now() }, { merge: Boolean(id) })
+  await setDoc(ref, { ...scheduledSession, updatedAt: Timestamp.now() }, { merge: Boolean(id) })
   return ref.id
 }
 

@@ -190,6 +190,12 @@ async function handleChat(request, response, origin) {
   }
   if (!providerResponse.ok) {
     console.error(`AI provider returned HTTP ${providerResponse.status}.`)
+    if (providerResponse.status === 429) {
+      return sendJson(response, 502, {
+        error: 'AI provider rate or usage limit exceeded.',
+        code: 'AI_PROVIDER_LIMIT',
+      }, origin)
+    }
     return sendJson(response, 502, { error: 'The AI assistant could not answer right now. Please try again.' }, origin)
   }
 

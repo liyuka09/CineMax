@@ -178,7 +178,7 @@ function BookingPage() {
   const [searchParams] = useSearchParams()
   const { movies, loading: moviesLoading } = useMovies()
   const movie = movies.find((item) => item.id === movieId)
-  const { sessions, loading: sessionsLoading } = useSessions(movieId, movie)
+  const { sessions, loading: sessionsLoading } = useSessions(movieId)
   const [selectedSessionId, setSelectedSessionId] = useState(() => searchParams.get('session') || '')
   const session = sessions.find((item) => item.id === selectedSessionId) || sessions[0]
   const { seats: sessionSeats } = useSessionSeats(session?.id)
@@ -355,8 +355,8 @@ function MovieDetailsPage() {
   const { language } = useLanguage()
   const t = useCopy()
   const { movies, loading } = useMovies()
-  const { sessions } = useSessions(movieId, movie)
   const movie = movies.find((item) => item.id === movieId)
+  const { sessions } = useSessions(movieId)
   if (loading) return <main className="page-shell"><p>Загружаем фильм из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
   const description = descriptionFor(movie, language)
@@ -527,6 +527,7 @@ const chatCopy = {
     send: 'Отправить сообщение',
     notConfigured: 'ИИ-помощник ещё не подключён. Попросите администратора настроить его.',
     rateLimited: 'Слишком много сообщений. Подождите минуту и попробуйте снова.',
+    providerLimit: 'У ИИ-провайдера достигнут лимит или закончилась квота. Проверьте оплату и лимиты API.',
     unavailable: 'Не удалось связаться с ИИ-помощником. Проверьте подключение и попробуйте снова.',
     failed: 'Не удалось получить ответ. Попробуйте задать вопрос ещё раз.',
     suggestions: ['Какие фильмы сейчас идут?', 'Как выбрать места на сеанс?', 'Как оформить заказ?'],
@@ -540,6 +541,7 @@ const chatCopy = {
     send: 'Билдирүү жөнөтүү',
     notConfigured: 'AI жардамчысы азырынча туташтырыла элек. Администраторго кайрылыңыз.',
     rateLimited: 'Билдирүүлөр өтө көп. Бир мүнөттөн кийин кайра аракет кылыңыз.',
+    providerLimit: 'AI провайдеринин чеги же квотасы бүттү. API төлөмүн жана лимиттерин текшериңиз.',
     unavailable: 'AI жардамчысына туташуу мүмкүн болгон жок. Байланышты текшерип, кайра аракет кылыңыз.',
     failed: 'Жооп алуу мүмкүн болгон жок. Суроону кайра берип көрүңүз.',
     suggestions: ['Азыр кайсы фильмдер көрсөтүлүүдө?', 'Сеанска орундарды кантип тандайм?', 'Буйрутманы кантип жасайм?'],
@@ -553,6 +555,7 @@ const chatCopy = {
     send: 'Send message',
     notConfigured: 'The AI assistant is not connected yet. Please contact the administrator.',
     rateLimited: 'Too many messages. Wait a minute and try again.',
+    providerLimit: 'The AI provider reached a rate limit or ran out of quota. Check API billing and usage limits.',
     unavailable: 'Could not reach the AI assistant. Check your connection and try again.',
     failed: 'Could not get a reply. Please try asking again.',
     suggestions: ['What movies are showing?', 'How do I choose seats?', 'How do I place an order?'],
@@ -568,7 +571,7 @@ function ChatBotWidget() {
   const messagesEnd = useRef(null)
   const { language } = useLanguage()
   const { movies } = useMovies()
-  const { sessions } = useAllSessions(movies)
+  const { sessions } = useAllSessions()
   const copy = chatCopy[language] || chatCopy.ru
   const context = {
     movies: movies.filter((movie) => titleFor(movie, language).trim()).slice(0, 4).map((movie) => ({
@@ -580,7 +583,7 @@ function ChatBotWidget() {
       duration: String(movie.duration || '').slice(0, 10),
       price: String(movie.price ?? '').slice(0, 12),
     })),
-    sessions: sessions.map((session) => ({
+    sessions: sessions.filter(isUpcomingSession).map((session) => ({
       movie: titleFor(movies.find((movie) => movie.id === session.movieId), language).slice(0, 80),
       date: String(session.date || '').slice(0, 10),
       time: String(session.time || '').slice(0, 8),
@@ -620,9 +623,18 @@ function ChatBotWidget() {
       } catch {
         throw new Error(copy.unavailable)
       }
-      if (response.status === 503) throw new Error(copy.notConfigured)
-      if (response.status === 429) throw new Error(copy.rateLimited)
-      if (!response.ok) throw new Error(copy.failed)
+      if (!response.ok) {
+        let errorResult
+        try {
+          errorResult = await response.json()
+        } catch {
+          errorResult = null
+        }
+        if (response.status === 503) throw new Error(copy.notConfigured)
+        if (response.status === 429) throw new Error(copy.rateLimited)
+        if (errorResult?.code === 'AI_PROVIDER_LIMIT') throw new Error(copy.providerLimit)
+        throw new Error(copy.failed)
+      }
       let result
       try {
         result = await response.json()

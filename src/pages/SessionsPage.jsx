@@ -38,7 +38,7 @@ const copy = {
 export default function SessionsPage() {
   const { language } = useLanguage()
   const { movies, loading: moviesLoading } = useMovies()
-  const { sessions, loading: sessionsLoading } = useAllSessions(movies)
+  const { sessions, loading: sessionsLoading } = useAllSessions()
   const text = copy[language] || copy.ru
   const locale = language === 'kg' ? 'ky-KG' : language === 'en' ? 'en-US' : 'ru-RU'
   const movieById = new Map(movies.map((movie) => [movie.id, movie]))
