@@ -22,7 +22,7 @@ const words = {
     chooseSeats: 'Выберите места', screen: 'ЭКРАН', selected: 'Выбрано',
     available: 'Свободно', occupied: 'Занято', add: 'Добавить в корзину',
     cart: 'Ваш заказ', emptyCart: 'Пока нет билетов', snacks: 'Добавьте к заказу',
-    total: 'Итого', checkout: 'Оформить заказ', today: 'Сегодня', sessionDate: 'Дата сеанса', hall: 'Зал IMAX · 3',
+    total: 'Итого', checkout: 'Оформить заказ', today: 'Сегодня', sessionDate: 'Дата сеанса', upcomingSessions: 'Ближайшие сеансы', enterName: 'Введите имя', hall: 'Зал IMAX · 3',
     ageLabel: 'Возраст', allAges: 'Любой возраст',
     details: 'О фильме', duration: 'мин', rating: 'Рейтинг', movies: 'Фильмы',
     search: 'Поиск фильмов...', all: 'Все жанры', sort: 'Сначала популярные',
@@ -48,7 +48,7 @@ const words = {
     chooseSeats: 'Орун тандаңыз', screen: 'ЭКРАН', selected: 'Тандалды',
     available: 'Бош', occupied: 'Бош эмес', add: 'Себетке кошуу',
     cart: 'Буйрутмаңыз', emptyCart: 'Азырынча билет жок', snacks: 'Буйрутмага кошуңуз',
-    total: 'Жалпы', checkout: 'Буйрутманы бүтүрүү', today: 'Бүгүн', sessionDate: 'Сеанс күнү', hall: 'IMAX зал · 3',
+    total: 'Жалпы', checkout: 'Буйрутманы бүтүрүү', today: 'Бүгүн', sessionDate: 'Сеанс күнү', upcomingSessions: 'Жакынкы сеанстар', enterName: 'Атыңызды киргизиңиз', hall: 'IMAX зал · 3',
     ageLabel: 'Жаш чеги', allAges: 'Бардык курак',
     details: 'Фильм жөнүндө', duration: 'мүн', rating: 'Рейтинг', movies: 'Фильмдер',
     search: 'Фильм издөө...', all: 'Бардык жанрлар', sort: 'Популярдуулугу боюнча',
@@ -74,7 +74,7 @@ const words = {
     chooseSeats: 'Choose your seats', screen: 'SCREEN', selected: 'Selected',
     available: 'Available', occupied: 'Occupied', add: 'Add to cart',
     cart: 'Your order', emptyCart: 'No tickets yet', snacks: 'Make it a movie night',
-    total: 'Total', checkout: 'Checkout', today: 'Today', sessionDate: 'Show date', hall: 'IMAX Hall · 3',
+    total: 'Total', checkout: 'Checkout', today: 'Today', sessionDate: 'Show date', upcomingSessions: 'Upcoming sessions', enterName: 'Enter your name', hall: 'IMAX Hall · 3',
     ageLabel: 'Age rating', allAges: 'Any age',
     details: 'About the movie', duration: 'min', rating: 'Rating', movies: 'Movies',
     search: 'Search movies...', all: 'All genres', sort: 'Most popular',
@@ -361,7 +361,7 @@ function MovieDetailsPage() {
   if (loading) return <main className="page-shell"><p>Загружаем фильм из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
   const description = descriptionFor(movie, language)
-  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}?session=${encodeURIComponent(item.id)}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{description}</p></section></main>
+  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.upcomingSessions}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}?session=${encodeURIComponent(item.id)}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{description}</p></section></main>
 }
 
 function CartPage() {
@@ -384,6 +384,8 @@ function CartPage() {
     if (cart.seats.some((seat) => !isUpcomingSession(seat))) { setError(t.expiredSeats); return }
     if (!event.currentTarget.checkValidity()) { setError('Заполните имя и телефон, чтобы отправить заказ.'); return }
     const form = new FormData(event.currentTarget)
+    const customerName = String(form.get('name') || '').trim()
+    if (!customerName) { setError('Введите имя, чтобы отправить заказ.'); return }
     if (!/^\+?[\d\s()-]{10,18}$/.test(String(form.get('phone') || ''))) { setError('Введите номер телефона в международном формате, например +996 555 123 456.'); return }
     setError('')
     setSending(true)
@@ -395,7 +397,7 @@ function CartPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderId,
-          customerName: String(form.get('name') || user?.name || ''),
+          customerName,
           customerEmail: user?.email || '',
           phone: String(form.get('phone') || ''),
           seats: cart.seats,
@@ -420,17 +422,18 @@ function CartPage() {
   return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId); const movieTitle = movie ? titleFor(movie, language) : item.movieTitle; return <div className="cart-line" key={item.id}>{(movie?.poster || item.moviePoster) && <img src={movie?.poster || item.moviePoster} alt={movieTitle} />}<div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
       <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
       {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
-    </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />{t.paymentNotice}</p></form></section></div></main>
+    </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" placeholder={t.enterName} autoComplete="off" required /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />{t.paymentNotice}</p></form></section></div></main>
 }
 
-function FloatingInput({ label, name, type = 'text', defaultValue = '', ...props }) {
+function FloatingInput({ label, name, type = 'text', defaultValue = '', placeholder = ' ', ...props }) {
   const handleChange = (event) => {
     event.currentTarget.parentElement.classList.toggle('has-value', Boolean(event.target.value))
     props.onChange?.(event)
   }
-  const inputProps = { ...props, name, placeholder: ' ', onChange: handleChange }
+  const inputProps = { ...props, name, placeholder, onChange: handleChange }
   if (props.value === undefined) inputProps.defaultValue = defaultValue
-  return <label className={`floating-field ${defaultValue ? 'has-value' : ''}`}>{type === 'password' ? <PasswordInput {...inputProps} /> : <input {...inputProps} type={type} />}<span>{label}</span></label>
+  const hasPlaceholder = placeholder.trim().length > 0
+  return <label className={`floating-field ${defaultValue ? 'has-value' : ''} ${hasPlaceholder ? 'has-placeholder' : ''}`}>{type === 'password' ? <PasswordInput {...inputProps} /> : <input {...inputProps} type={type} />}<span>{label}</span></label>
 }
 
 function FavoritesPage() {
