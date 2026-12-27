@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, onSnapshot, query, setDoc, where,
+  collection, deleteDoc, doc, onSnapshot, query, setDoc, Timestamp, where,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
 
@@ -16,6 +16,12 @@ export function subscribeMovies(onNext, onError) {
 
 export function subscribeSnacks(onNext, onError) {
   return onSnapshot(collection(requireFirestore(), 'snacks'), (snapshot) => {
+    onNext(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
+  }, onError)
+}
+
+export function subscribeHalls(onNext, onError) {
+  return onSnapshot(collection(requireFirestore(), 'halls'), (snapshot) => {
     onNext(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
   }, onError)
 }
@@ -68,6 +74,17 @@ export async function saveSnack(snack, id) {
 
 export async function removeSnack(id) {
   await deleteDoc(doc(requireFirestore(), 'snacks', id))
+}
+
+export async function saveHall(hall, id) {
+  const db = requireFirestore()
+  const ref = id ? doc(db, 'halls', id) : doc(collection(db, 'halls'))
+  await setDoc(ref, { ...hall, updatedAt: Timestamp.now() }, { merge: Boolean(id) })
+  return ref.id
+}
+
+export async function removeHall(id) {
+  await deleteDoc(doc(requireFirestore(), 'halls', id))
 }
 
 export async function saveSession(session, id) {

@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowDownWideNarrow, ArrowLeft, ArrowRight, Check, ChevronDown, Clapperboard,
   Clock3, Film, Heart, Languages, LogOut, Menu, MessageCircle, Moon, Search,
   ShoppingCart, SlidersHorizontal, Sparkles, Star, Sun, Ticket, UserRound, X,
 } from 'lucide-react'
-import { descriptionFor, genresForMovie, movieMatchesGenre, normalizeGenres, titleFor } from './utils/movie'
+import { descriptionFor, genreLabel, genresForMovie, movieMatchesGenre, normalizeGenres, titleFor } from './utils/movie'
 import { useAuth, useCart, useFavorites, useFirestoreStatus, useLanguage, useTheme } from './contexts'
 import AppRouter from './router'
 import HomePage from './pages/HomePage'
+import SessionsPage from './pages/SessionsPage'
 import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
-import { useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
+import { useAllSessions, useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
+import { isUpcomingSession } from './utils/session'
 
 const words = {
   ru: {
@@ -28,7 +30,10 @@ const words = {
     catalogTitle: 'Сейчас в кино', catalogSub: 'Истории, которые хочется увидеть на большом экране.',
     back: 'Назад к афише', book: 'Выбрать сеанс', login: 'Войти', register: 'Создать аккаунт',
     email: 'Электронная почта', password: 'Пароль', name: 'Ваше имя', phone: 'Телефон',
-    pay: 'Оплатить заказ', success: 'Билеты забронированы!', successSub: 'Билет сохранён в вашем профиле.',
+    pay: 'Отправить заказ', success: 'Заказ отправлен', successSub: 'Запрос отправлен администратору. Места подтвердят отдельно; оплата не списывалась.',
+    sent: 'ОТПРАВЛЕНО', orderNumber: 'НОМЕР ЗАКАЗА', sending: 'Отправка…', seatsNotReserved: 'Выбранные места не блокируются до подтверждения заказа.',
+    noSessions: 'На ближайшее время сеансов нет. Пожалуйста, загляните позже.',
+    expiredSeats: 'В корзине есть места с прошедшим или неизвестным сеансом. Удалите их и выберите новое время.',
     profile: 'Мой профиль', signOut: 'Выйти', favoritesTitle: 'Избранное',
     emptyFavorites: 'Сохранённые фильмы появятся здесь.', browse: 'Посмотреть афишу',
     adminTitle: 'Панель администратора', sales: 'Продажи за неделю', sold: 'Билетов продано',
@@ -36,7 +41,7 @@ const words = {
     remove: 'Убрать', minus: 'Уменьшить', plus: 'Увеличить', selectSeat: 'Выберите место на схеме',
     promo: 'Хороший вечер начинается здесь', now: 'Сейчас в прокате', passwordHint: 'Минимум 8 символов',
     passLength: 'Не менее 8 символов', passNumber: 'Одна цифра', passUpper: 'Заглавная буква',
-    cardName: 'Имя на карте', cardNumber: 'Номер карты', expiry: 'Срок действия',
+    orderContact: 'Контактные данные', telegramOrder: 'Заказ через Telegram', paymentNotice: 'Заказ отправится администратору в Telegram. Оплата не списывается.',
   },
   kg: {
     lineup: 'Афиша', sessions: 'Сеанстар', admin: 'Админ', favorites: 'Тандалмалар',
@@ -51,7 +56,10 @@ const words = {
     catalogTitle: 'Азыр кинодо', catalogSub: 'Чоң экрандан көрүүгө татыктуу окуялар.',
     back: 'Афишага кайтуу', book: 'Сеансты тандоо', login: 'Кирүү', register: 'Аккаунт түзүү',
     email: 'Электрондук почта', password: 'Сыр сөз', name: 'Атыңыз', phone: 'Телефон',
-    pay: 'Төлөө', success: 'Билеттер брондолду!', successSub: 'Билет профилиңизде сакталды.',
+    pay: 'Буйрутманы жөнөтүү', success: 'Буйрутма жөнөтүлдү', successSub: 'Буйрутма администраторго жөнөтүлдү. Орундар өзүнчө ырасталат; төлөм алынган жок.',
+    sent: 'ЖӨНӨТҮЛДҮ', orderNumber: 'БУЙРУТМА НӨМӨРҮ', sending: 'Жөнөтүлүүдө…', seatsNotReserved: 'Буйрутма ырасталганга чейин орундар бекитилбейт.',
+    noSessions: 'Жакынкы убакытка сеанстар жок. Кийинчерээк кайра караңыз.',
+    expiredSeats: 'Себетте өтүп кеткен же убактысы белгисиз сеанстын орундары бар. Аларды өчүрүп, башка убакытты тандаңыз.',
     profile: 'Менин профилим', signOut: 'Чыгуу', favoritesTitle: 'Тандалмалар',
     emptyFavorites: 'Сакталган фильмдер бул жерде пайда болот.', browse: 'Афишаны көрүү',
     adminTitle: 'Администратор панели', sales: 'Аптадагы сатуулар', sold: 'Сатылган билеттер',
@@ -59,7 +67,7 @@ const words = {
     remove: 'Өчүрүү', minus: 'Азайтуу', plus: 'Көбөйтүү', selectSeat: 'Схемадан орун тандаңыз',
     promo: 'Жакшы кеч ушул жерден башталат', now: 'Азыр көрсөтүлүүдө', passwordHint: 'Кеминде 8 белги',
     passLength: 'Кеминде 8 белги', passNumber: 'Бир сан', passUpper: 'Баш тамга',
-    cardName: 'Картадагы аты', cardNumber: 'Карта номери', expiry: 'Мөөнөтү',
+    orderContact: 'Байланыш маалыматы', telegramOrder: 'Telegram аркылуу буйрутма', paymentNotice: 'Буйрутма администраторго Telegram аркылуу жөнөтүлөт. Акча алынбайт.',
   },
   en: {
     lineup: 'Movies', sessions: 'Sessions', admin: 'Admin', favorites: 'Favorites',
@@ -74,7 +82,10 @@ const words = {
     catalogTitle: 'Now showing', catalogSub: 'Stories worth seeing on the big screen.',
     back: 'Back to movies', book: 'Choose a session', login: 'Sign in', register: 'Create account',
     email: 'Email address', password: 'Password', name: 'Your name', phone: 'Phone',
-    pay: 'Pay for order', success: 'Tickets reserved!', successSub: 'Your ticket is saved to your profile.',
+    pay: 'Send order', success: 'Order sent', successSub: 'Your request was sent to the administrator. Seats are confirmed separately; no payment was taken.',
+    sent: 'SENT', orderNumber: 'ORDER NUMBER', sending: 'Sending…', seatsNotReserved: 'Selected seats are not held until the order is confirmed.',
+    noSessions: 'No upcoming showtimes. Please check back later.',
+    expiredSeats: 'Your cart contains seats for a past or unknown showtime. Remove them and choose a new time.',
     profile: 'My profile', signOut: 'Sign out', favoritesTitle: 'Your favorites',
     emptyFavorites: 'Movies you save will show up here.', browse: 'Browse movies',
     adminTitle: 'Admin dashboard', sales: 'Weekly sales', sold: 'Tickets sold',
@@ -82,7 +93,7 @@ const words = {
     remove: 'Remove', minus: 'Decrease', plus: 'Increase', selectSeat: 'Select a seat on the map',
     promo: 'Your next great night starts here', now: 'Now showing', passwordHint: 'At least 8 characters',
     passLength: 'At least 8 characters', passNumber: 'One number', passUpper: 'One uppercase letter',
-    cardName: 'Name on card', cardNumber: 'Card number', expiry: 'Expiry date',
+    orderContact: 'Contact details', telegramOrder: 'Order via Telegram', paymentNotice: 'Your order will be sent to the administrator on Telegram. No payment is charged.',
   },
 }
 
@@ -122,10 +133,10 @@ function Header() {
   return (
     <header className="topbar">
       <Link to="/" className="brand" aria-label="CineMax home"><span className="brand-mark"><Clapperboard size={18} /></span><span>Cine<span>Max</span></span></Link>
-      <nav className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation" data-testid="mobile-menu">
+      <nav id="main-navigation" className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation" data-testid="mobile-menu">
         <Link to="/movies" onClick={() => setMenuOpen(false)}>{t.lineup}</Link>
-        <Link to="/movies" onClick={() => setMenuOpen(false)}>{t.sessions}</Link>
-        <Link to="/admin" onClick={() => setMenuOpen(false)}>{t.admin}</Link>
+        <Link to="/sessions" onClick={() => setMenuOpen(false)}>{t.sessions}</Link>
+        {user?.role === 'admin' && <Link to="/admin" onClick={() => setMenuOpen(false)}>{t.admin}</Link>}
         <Link to="/favorites" onClick={() => setMenuOpen(false)}>{t.favorites}</Link>
       </nav>
       <div className="top-actions">
@@ -142,7 +153,7 @@ function Header() {
           <ShoppingCart size={18} /><span className="cart-count" data-testid="cart-count">{count}</span>
         </Link>
         {user ? <Link to="/profile" className="avatar-link" aria-label={t.profile}>{user.name.slice(0, 1).toUpperCase()}</Link> : <Link to="/login" className="icon-button account-link" aria-label={t.login}><UserRound size={17} /></Link>}
-        <button className="icon-button burger-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle menu" data-testid="burger">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
+        <button className="icon-button burger-button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle menu" aria-expanded={menuOpen} aria-controls="main-navigation" data-testid="burger">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
       </div>
     </header>
   )
@@ -164,10 +175,11 @@ function BookingPage() {
   const t = useCopy()
   const { language } = useLanguage()
   const { movieId } = useParams()
+  const [searchParams] = useSearchParams()
   const { movies, loading: moviesLoading } = useMovies()
   const movie = movies.find((item) => item.id === movieId)
-  const { sessions, loading: sessionsLoading } = useSessions(movieId)
-  const [selectedSessionId, setSelectedSessionId] = useState('')
+  const { sessions, loading: sessionsLoading } = useSessions(movieId, movie)
+  const [selectedSessionId, setSelectedSessionId] = useState(() => searchParams.get('session') || '')
   const session = sessions.find((item) => item.id === selectedSessionId) || sessions[0]
   const { seats: sessionSeats } = useSessionSeats(session?.id)
   const { snacks } = useSnacks()
@@ -185,11 +197,12 @@ function BookingPage() {
   const seatPrice = session?.price ?? movie?.price ?? 0
   const orderTotal = existingSeats.reduce((sum, item) => sum + item.price, 0) +
     cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  useEffect(() => setSelectedSessionId(searchParams.get('session') || ''), [movieId, searchParams])
   useEffect(() => setSelected([]), [movieId, session?.id])
   if (moviesLoading) return <main className="page-shell"><p>Загружаем афишу из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
   const toggleSeat = (seat) => {
-    if (occupied.has(seat) || existingSeats.some((item) => item.seat === seat)) return
+    if (!session || occupied.has(seat) || existingSeats.some((item) => item.seat === seat)) return
     setSelected((current) => current.includes(seat) ? current.filter((item) => item !== seat) : [...current, seat])
   }
   const handleAddSeats = () => {
@@ -208,6 +221,7 @@ function BookingPage() {
       movieTitle: titleFor(movie, language),
       moviePoster: movie.poster,
       genre: genresForMovie(movie),
+      date: session.date,
       seat,
       time: session.time,
       hall: session.hall,
@@ -222,6 +236,7 @@ function BookingPage() {
     setBookingError('')
   }
   const displayDate = session?.date ? new Date(`${session.date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : ''
+  const sessionLocale = language === 'kg' ? 'ky-KG' : language === 'en' ? 'en-US' : 'ru-RU'
   return (
     <main className="booking-page page-shell" id="booking">
       <div className="booking-heading">
@@ -238,12 +253,12 @@ function BookingPage() {
           </div>
           <div className="movie-meta"><span><Star size={14} fill="currentColor" /> {movie.rating}</span><span><Clock3 size={14} /> {movie.duration} {t.duration}</span></div>
           <h2>{titleFor(movie, language)}</h2>
-          <p className="genre-line">{genresForMovie(movie).join(' · ')}</p>
+          <p className="genre-line">{genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(' · ')}</p>
           <div className="divider" />
           <p className="panel-caption">{t.chooseSeats}</p>
           <div className="session-date"><span className="date-tile"><b>{displayDate ? displayDate.split(' ')[0] : '—'}</b><small>{displayDate ? displayDate.split(' ')[1]?.slice(0, 3).toUpperCase() : '—'}</small></span><span>{t.today}<small>{displayDate || 'Нет сеансов'} · Бишкек</small></span></div>
-          <div className="time-list">{sessions.map((item) => <button key={item.id} className={session?.id === item.id ? 'time-chip active' : 'time-chip'} onClick={() => setSelectedSessionId(item.id)}>{item.time}</button>)}</div>
-          {!sessionsLoading && !sessions.length && <p className="cart-empty-line">Для этого фильма ещё не добавлены сеансы.</p>}
+          <div className="time-list">{sessions.map((item) => <button key={item.id} className={session?.id === item.id ? 'time-chip active' : 'time-chip'} onClick={() => setSelectedSessionId(item.id)}>{item.time}<small>{new Date(`${item.date}T12:00:00`).toLocaleDateString(sessionLocale, { day: 'numeric', month: 'short' })}</small></button>)}</div>
+          {!sessionsLoading && !sessions.length && <p className="cart-empty-line">{t.noSessions}</p>}
           <div className="hall-info"><Ticket size={14} /><span>{session?.hall || t.hall}</span><span className="hall-price">{seatPrice} сом</span></div>
         </aside>
 
@@ -259,7 +274,7 @@ function BookingPage() {
                     const seat = `${row + 1}-${column + 1}`
                     const isOccupied = occupied.has(seat) || existingSeats.some((item) => item.seat === seat)
                     const isSelected = selected.includes(seat)
-                    return <button key={seat} className={`seat ${isOccupied ? 'seat-occupied' : isSelected ? 'seat-selected' : 'seat-free'}`} disabled={isOccupied} onClick={() => toggleSeat(seat)} aria-label={`Row ${row + 1}, seat ${column + 1}${isOccupied ? ', occupied' : isSelected ? ', selected' : ', available'}`} title={`${row + 1} ряд · ${column + 1} место`} />
+                    return <button key={seat} className={`seat ${isOccupied ? 'seat-occupied' : isSelected ? 'seat-selected' : 'seat-free'}`} disabled={!session || isOccupied} onClick={() => toggleSeat(seat)} aria-label={`Row ${row + 1}, seat ${column + 1}${isOccupied ? ', occupied' : isSelected ? ', selected' : session ? ', available' : ', unavailable'}`} title={`${row + 1} ряд · ${column + 1} место`} />
                   })}
                 </div>
                 <span className="row-label">{String(row + 1).padStart(2, '0')}</span>
@@ -284,7 +299,7 @@ function BookingPage() {
             <div className="snack-heading"><div><span className="section-kicker">CINEMAX BAR</span><h2>{t.snacks}</h2></div><span className="snack-sparkle"><Sparkles size={16} /></span></div>
             {snacks.slice(0, 2).map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji" aria-hidden="true">{snack.emoji}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" disabled={cartLoading} onClick={() => { if (!addSnack(snack)) setBookingError('Не удалось сохранить корзину в localStorage.') }} aria-label="Добавить в корзину">+<span>{snack.price}</span></button></div>)}
           </section>
-          <div className="secure-note"><span className="secure-icon"><Check size={12} /></span>Безопасная оплата · Возврат за 30 минут</div>
+          <div className="secure-note"><span className="secure-icon"><Check size={12} /></span>{t.seatsNotReserved}</div>
         </aside>
       </div>
     </main>
@@ -297,14 +312,14 @@ function MovieCard({ movie }) {
   return <article className="movie-card" data-testid="product-card">
     <Link to={`/movies/${movie.id}`} className="movie-card-image"><img src={movie.poster} alt={titleFor(movie, language)} loading="lazy" /><span className="movie-age">{movie.age}</span><span className="movie-rating" data-testid="rating"><Star size={13} fill="currentColor" />{movie.rating}</span></Link>
     <FavoriteButton movieId={movie.id} />
-    <div className="movie-card-body"><p>{genresForMovie(movie).slice(0, 2).join(' · ')}</p><Link to={`/movies/${movie.id}`}><h3>{titleFor(movie, language)}</h3></Link><div><span>{movie.duration} {t.duration}</span><Link to={`/booking/${movie.id}`} className="card-book">{t.book}<ArrowRight size={14} /></Link></div></div>
+    <div className="movie-card-body"><p>{genresForMovie(movie).slice(0, 2).map((genre) => genreLabel(genre, language)).join(' · ')}</p><Link to={`/movies/${movie.id}`}><h3>{titleFor(movie, language)}</h3></Link><div><span>{movie.duration} {t.duration}</span><Link to={`/booking/${movie.id}`} className="card-book">{t.book}<ArrowRight size={14} /></Link></div></div>
   </article>
 }
 
 function CatalogPage() {
   const t = useCopy()
   const { language } = useLanguage()
-  const { movies } = useMovies()
+  const { movies, loading } = useMovies()
   const [query, setQuery] = useState('')
   const [genre, setGenre] = useState('Все')
   const [age, setAge] = useState('Все')
@@ -323,15 +338,15 @@ function CatalogPage() {
   const pageMovies = filtered.slice((page - 1) * 8, page * 8)
   const activeFilter = query || (genre !== 'Все' ? genre : age !== 'Все' ? age : t.all)
   return <main className="page-shell catalog-page">
-    <div className="catalog-intro"><div><p className="eyebrow"><span className="live-dot" />CINEMAX · {t.movies}</p><h1>{t.catalogTitle}</h1><p>{t.catalogSub}</p></div><div className="catalog-stats"><span><b>{movies.length.toString().padStart(2, '0')}</b> {t.movies.toLowerCase()}</span><span className="stat-divider" /><span><b>{movies.length ? (movies.reduce((sum, item) => sum + Number(item.rating || 0), 0) / movies.length).toFixed(1) : '—'}</b> <Star size={13} fill="currentColor" /></span></div></div>
+    <div className="catalog-intro"><div><p className="eyebrow"><span className="live-dot" />CINEMAX · {t.movies}</p><h1>{t.catalogTitle}</h1><p>{t.catalogSub}</p></div><div className="catalog-stats"><span><b>{loading ? '—' : movies.length.toString().padStart(2, '0')}</b> {t.movies.toLowerCase()}</span><span className="stat-divider" /><span><b>{loading ? '—' : movies.length ? (movies.reduce((sum, item) => sum + Number(item.rating || 0), 0) / movies.length).toFixed(1) : '—'}</b> <Star size={13} fill="currentColor" /></span></div></div>
     <div className="catalog-toolbar">
-      <label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} data-testid="search-input" /><kbd>⌘ K</kbd></label>
-      <label className="select-filter"><SlidersHorizontal size={15} /><select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label={t.all} data-testid="filter-category">{genres.map((item) => <option key={item} value={item}>{item === 'Все' ? t.all : item}</option>)}</select><ChevronDown size={14} /></label>
+      <label className="search-field"><Search size={17} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} data-testid="search-input" /></label>
+      <label className="select-filter"><SlidersHorizontal size={15} /><select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label={t.all} data-testid="filter-category">{genres.map((item) => <option key={item} value={item}>{item === 'Все' ? t.all : genreLabel(item, language)}</option>)}</select><ChevronDown size={14} /></label>
       <label className="select-filter sort-filter"><ArrowDownWideNarrow size={15} /><select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t.sort} data-testid="filter-price"><option value="rating">{t.sort}</option><option value="price">Сначала дешевле</option></select><ChevronDown size={14} /></label>
       <label className="select-filter"><span className="age-filter-label">{t.ageLabel}</span><select value={age} onChange={(e) => setAge(e.target.value)} aria-label={t.ageLabel}><option value="Все">{t.allAges}</option>{['6+', '12+', '16+', '18+'].map((value) => <option key={value} value={value}>{value}</option>)}</select><ChevronDown size={14} /></label>
     </div>
-    <div className="catalog-result-row"><span>{t.movies} <b>{filtered.length.toString().padStart(2, '0')}</b></span><span>Премьеры этой недели <span className="result-spark">✦</span></span></div>
-    {filtered.length ? <><div className="movie-grid">{pageMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}</div>{pageCount > 1 && <nav className="pagination" aria-label="Pagination"><button disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={14} /></button>{Array.from({ length: pageCount }, (_, index) => <button key={index} className={page === index + 1 ? 'current' : ''} onClick={() => setPage(index + 1)}>{index + 1}</button>)}<button disabled={page === pageCount} onClick={() => setPage(page + 1)} aria-label="Next page"><ArrowRight size={14} /></button></nav>}</> : <div className="empty-state"><span className="empty-icon"><Search size={24} /></span><h2>{t.noResults} «{activeFilter}» {t.noResultsEnd}</h2><p>Попробуйте изменить поисковый запрос или выбрать другой жанр или возрастное ограничение.</p><button className="button button-secondary" onClick={() => { setQuery(''); setGenre('Все'); setAge('Все') }}>{t.reset}</button></div>}
+    <div className="catalog-result-row"><span>{t.movies} <b>{loading ? '—' : filtered.length.toString().padStart(2, '0')}</b></span><span>Премьеры этой недели <span className="result-spark">✦</span></span></div>
+    {loading ? <p className="loading-state" role="status">{language === 'en' ? 'Loading movies…' : language === 'kg' ? 'Фильмдер жүктөлүүдө…' : 'Загружаем афишу…'}</p> : filtered.length ? <><div className="movie-grid">{pageMovies.map((movie) => <MovieCard key={movie.id} movie={movie} />)}</div>{pageCount > 1 && <nav className="pagination" aria-label="Pagination"><button disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={14} /></button>{Array.from({ length: pageCount }, (_, index) => <button key={index} className={page === index + 1 ? 'current' : ''} onClick={() => setPage(index + 1)}>{index + 1}</button>)}<button disabled={page === pageCount} onClick={() => setPage(page + 1)} aria-label="Next page"><ArrowRight size={14} /></button></nav>}</> : <div className="empty-state"><span className="empty-icon"><Search size={24} /></span><h2>{t.noResults} «{activeFilter}» {t.noResultsEnd}</h2><p>Попробуйте изменить поисковый запрос или выбрать другой жанр или возрастное ограничение.</p><button className="button button-secondary" onClick={() => { setQuery(''); setGenre('Все'); setAge('Все') }}>{t.reset}</button></div>}
   </main>
 }
 
@@ -340,12 +355,12 @@ function MovieDetailsPage() {
   const { language } = useLanguage()
   const t = useCopy()
   const { movies, loading } = useMovies()
-  const { sessions } = useSessions(movieId)
+  const { sessions } = useSessions(movieId, movie)
   const movie = movies.find((item) => item.id === movieId)
   if (loading) return <main className="page-shell"><p>Загружаем фильм из Firebase…</p></main>
   if (!movie) return <NotFoundPage />
   const description = descriptionFor(movie, language)
-  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{description}</p></section></main>
+  return <main className="page-shell details-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.back}</Link><div className="detail-hero" style={{ backgroundImage: `linear-gradient(90deg, var(--bg) 6%, rgba(10,13,20,.86) 44%, rgba(10,13,20,.25)), url("${movie.backdrop || ''}")` }}><img src={movie.poster} alt={titleFor(movie, language)} /><div><span className="eyebrow" data-testid="rating"><Star size={13} fill="currentColor" /> {movie.rating} · {movie.year}</span><h1 data-testid="product-title">{titleFor(movie, language)}</h1><p className="detail-genres">{genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(' · ')} <span>·</span> {movie.duration} {t.duration} <span>·</span> {movie.age}</p><p className="detail-description" data-testid="product-description">{description}</p><Link to={`/booking/${movie.id}`} className="button button-primary">{t.book}<ArrowRight size={16} /></Link></div></div><section className="session-section"><div><p className="eyebrow">{t.today}</p><h2>Выберите удобное время</h2></div><div className="detail-times">{sessions.map((item) => <Link className="detail-time" to={`/booking/${movie.id}?session=${encodeURIComponent(item.id)}`} key={item.id}><b>{item.time}</b><span>{item.date} · {item.hall} · {item.price} сом</span></Link>)}{!sessions.length && <p>Пока нет доступных сеансов.</p>}</div></section><section className="detail-about"><h2>{t.details}</h2><p>{description}</p></section></main>
 }
 
 function CartPage() {
@@ -354,7 +369,8 @@ function CartPage() {
   const { cart, changeSnackQuantity, removeSeat, clearCart, loading: cartLoading, error: cartError } = useCart()
   const { user } = useAuth()
   const { movies } = useMovies()
-  const [paid, setPaid] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [completedOrderId, setCompletedOrderId] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [notificationWarning, setNotificationWarning] = useState('')
@@ -364,10 +380,10 @@ function CartPage() {
     if (sending) return
     if (cartLoading) { setError('Подождите, пока корзина загрузится.'); return }
     if (!cart.seats.length && !cart.snacks.length) { setError('Сначала добавьте билет или товар в заказ.'); return }
-    if (!event.currentTarget.checkValidity()) { setError('Заполните имя, телефон и данные карты, чтобы продолжить оплату.'); return }
+    if (cart.seats.some((seat) => !isUpcomingSession(seat))) { setError(t.expiredSeats); return }
+    if (!event.currentTarget.checkValidity()) { setError('Заполните имя и телефон, чтобы отправить заказ.'); return }
     const form = new FormData(event.currentTarget)
     if (!/^\+?[\d\s()-]{10,18}$/.test(String(form.get('phone') || ''))) { setError('Введите номер телефона в международном формате, например +996 555 123 456.'); return }
-    if (String(form.get('card') || '').replace(/\D/g, '').length !== 16) { setError('Номер карты должен содержать 16 цифр. Используйте демо-номер 4242 4242 4242 4242.'); return }
     setError('')
     setSending(true)
     try {
@@ -390,7 +406,8 @@ function CartPage() {
       if (!clearCart()) {
         setNotificationWarning('Заказ отправлен в Telegram, но не удалось очистить локальную корзину.')
       }
-      setPaid(true)
+      setCompletedOrderId(orderId)
+      setSubmitted(true)
     } catch (checkoutError) {
       console.error('Order notification failed:', checkoutError)
       setError('Не удалось отправить заказ в Telegram. Корзина сохранена — попробуйте ещё раз.')
@@ -398,11 +415,11 @@ function CartPage() {
       setSending(false)
     }
   }
-  if (paid) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX TICKETS</p><h1>{t.success}</h1><p>{t.successSub}</p>{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>CMX-{Date.now().toString().slice(-6)}</span><span className="ticket-status">ОПЛАЧЕНО</span></div><Link to="/profile" className="button button-primary">{t.profile}<ArrowRight size={15} /></Link><Link to="/movies" className="text-link">{t.continue}</Link></div></main>
+  if (submitted) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX · {t.telegramOrder}</p><h1>{t.success}</h1><p>{t.successSub}</p>{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>{t.orderNumber}: {completedOrderId}</span><span className="ticket-status">{t.sent}</span></div><Link to="/movies" className="button button-primary">{t.continue}<ArrowRight size={15} /></Link></div></main>
   return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId); const movieTitle = movie ? titleFor(movie, language) : item.movieTitle; return <div className="cart-line" key={item.id}>{(movie?.poster || item.moviePoster) && <img src={movie?.poster || item.moviePoster} alt={movieTitle} />}<div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
       <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
       {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
-    </section><section className="panel payment-panel"><p className="eyebrow">ДЕМО-ОПЛАТА</p><h2>Данные для оплаты</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" /><FloatingInput label={t.cardName} name="cardname" autoComplete="cc-name" required /><FloatingInput label={t.cardNumber} name="card" inputMode="numeric" autoComplete="cc-number" required placeholder="0000 0000 0000 0000" /><div className="payment-short-fields"><FloatingInput label={t.expiry} name="expiry" autoComplete="cc-exp" required placeholder="MM/YY" /><FloatingInput label="CVC" name="cvc" inputMode="numeric" required placeholder="•••" /></div>{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? 'Отправка…' : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Демо-режим · реальные списания не выполняются</p></form></section></div></main>
+    </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" autoComplete="name" required defaultValue={user?.name || ''} /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />{t.paymentNotice}</p></form></section></div></main>
 }
 
 function FloatingInput({ label, name, type = 'text', defaultValue = '', ...props }) {
@@ -500,29 +517,151 @@ function Footer() {
   return <footer className="footer"><Link to="/" className="brand"><span className="brand-mark"><Clapperboard size={16} /></span><span>Cine<span>Max</span></span></Link><span>Кино начинается с выбора.</span><span>© 2026 CINEMAX</span></footer>
 }
 
+const chatCopy = {
+  ru: {
+    greeting: 'Здравствуйте! Я ИИ-помощник CineMax. Задайте вопрос о фильмах, сеансах или заказе.',
+    subtitle: 'Ответы ИИ · не отправляйте личные данные',
+    close: 'Закрыть чат',
+    thinking: 'Печатает…',
+    placeholder: 'Напишите вопрос…',
+    send: 'Отправить сообщение',
+    notConfigured: 'ИИ-помощник ещё не подключён. Попросите администратора настроить его.',
+    rateLimited: 'Слишком много сообщений. Подождите минуту и попробуйте снова.',
+    unavailable: 'Не удалось связаться с ИИ-помощником. Проверьте подключение и попробуйте снова.',
+    failed: 'Не удалось получить ответ. Попробуйте задать вопрос ещё раз.',
+    suggestions: ['Какие фильмы сейчас идут?', 'Как выбрать места на сеанс?', 'Как оформить заказ?'],
+  },
+  kg: {
+    greeting: 'Саламатсызбы! Мен CineMax AI жардамчысымын. Фильм, сеанс же буйрутма тууралуу сураңыз.',
+    subtitle: 'AI жооп берет · жеке маалыматты жибербеңиз',
+    close: 'Чатты жабуу',
+    thinking: 'Жооп даярдалып жатат…',
+    placeholder: 'Суроо жазыңыз…',
+    send: 'Билдирүү жөнөтүү',
+    notConfigured: 'AI жардамчысы азырынча туташтырыла элек. Администраторго кайрылыңыз.',
+    rateLimited: 'Билдирүүлөр өтө көп. Бир мүнөттөн кийин кайра аракет кылыңыз.',
+    unavailable: 'AI жардамчысына туташуу мүмкүн болгон жок. Байланышты текшерип, кайра аракет кылыңыз.',
+    failed: 'Жооп алуу мүмкүн болгон жок. Суроону кайра берип көрүңүз.',
+    suggestions: ['Азыр кайсы фильмдер көрсөтүлүүдө?', 'Сеанска орундарды кантип тандайм?', 'Буйрутманы кантип жасайм?'],
+  },
+  en: {
+    greeting: 'Hello! I’m the CineMax AI assistant. Ask me about movies, showtimes, or orders.',
+    subtitle: 'AI answers · don’t share personal data',
+    close: 'Close chat',
+    thinking: 'Thinking…',
+    placeholder: 'Ask a question…',
+    send: 'Send message',
+    notConfigured: 'The AI assistant is not connected yet. Please contact the administrator.',
+    rateLimited: 'Too many messages. Wait a minute and try again.',
+    unavailable: 'Could not reach the AI assistant. Check your connection and try again.',
+    failed: 'Could not get a reply. Please try asking again.',
+    suggestions: ['What movies are showing?', 'How do I choose seats?', 'How do I place an order?'],
+  },
+}
+
 function ChatBotWidget() {
   const [open, setOpen] = useState(false)
-  const [answer, setAnswer] = useState('')
-  const questions = [
-    ['Где находится кинотеатр?', 'Наш кинотеатр находится в Бишкеке. Точный адрес и зал указаны в деталях выбранного сеанса.'],
-    ['Есть ли скидка студентам?', 'Покажите действующий студенческий билет в кассе — сотрудники подскажут доступные предложения.'],
-    ['Как вернуть билет?', 'Обратитесь в кассу не позднее чем за 30 минут до начала сеанса.'],
-  ]
+  const [messages, setMessages] = useState([{ role: 'assistant', content: chatCopy.ru.greeting }])
+  const [question, setQuestion] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const messagesEnd = useRef(null)
+  const { language } = useLanguage()
+  const { movies } = useMovies()
+  const { sessions } = useAllSessions(movies)
+  const copy = chatCopy[language] || chatCopy.ru
+  const context = {
+    movies: movies.filter((movie) => titleFor(movie, language).trim()).slice(0, 4).map((movie) => ({
+      title: titleFor(movie, language).slice(0, 80),
+      genres: genresForMovie(movie).map((genre) => genreLabel(genre, language)).join(', ').slice(0, 60),
+      year: String(movie.year || '').slice(0, 10),
+      rating: String(movie.rating || '').slice(0, 10),
+      age: String(movie.age || '').slice(0, 10),
+      duration: String(movie.duration || '').slice(0, 10),
+      price: String(movie.price ?? '').slice(0, 12),
+    })),
+    sessions: sessions.map((session) => ({
+      movie: titleFor(movies.find((movie) => movie.id === session.movieId), language).slice(0, 80),
+      date: String(session.date || '').slice(0, 10),
+      time: String(session.time || '').slice(0, 8),
+      hall: String(session.hall || '').slice(0, 60),
+      price: String(session.price ?? '').slice(0, 12),
+    })).filter((session) => session.movie.trim()).slice(0, 8),
+  }
+  useEffect(() => {
+    setMessages((current) => current.length === 1 && current[0].role === 'assistant'
+      ? [{ role: 'assistant', content: copy.greeting }]
+      : current)
+  }, [copy.greeting])
+  useEffect(() => {
+    messagesEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages, sending, error, open])
+
+  const sendMessage = async (value = question) => {
+    const content = value.trim()
+    if (!content || sending) return
+    const conversation = [...messages, { role: 'user', content }]
+    setMessages(conversation)
+    setQuestion('')
+    setError('')
+    setSending(true)
+    try {
+      const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+      let response
+      try {
+        response = await fetch(`${apiUrl}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: conversation.slice(-4).map(({ role, content: text }) => ({ role, content: text })),
+            context,
+          }),
+        })
+      } catch {
+        throw new Error(copy.unavailable)
+      }
+      if (response.status === 503) throw new Error(copy.notConfigured)
+      if (response.status === 429) throw new Error(copy.rateLimited)
+      if (!response.ok) throw new Error(copy.failed)
+      let result
+      try {
+        result = await response.json()
+      } catch {
+        throw new Error(copy.failed)
+      }
+      if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error(copy.failed)
+      setMessages((current) => [...current, { role: 'assistant', content: result.reply.trim() }])
+    } catch (requestError) {
+      setError(requestError.message || copy.failed)
+    } finally {
+      setSending(false)
+    }
+  }
+
   return <div className={`chat-widget ${open ? 'chat-open' : ''}`}>
     {open && <section className="chat-panel" aria-label="CineMax support chat">
-      <div className="chat-head"><span className="chat-avatar"><MessageCircle size={16} /></span><span><b>CineMax Bot</b><small>Обычно отвечает сразу</small></span><button className="chat-close" onClick={() => setOpen(false)} aria-label="Закрыть чат"><X size={15} /></button></div>
-      <div className="chat-messages"><p className="bot-message">Привет! Чем могу помочь с походом в кино?</p>{answer && <p className="bot-message answer-message">{answer}</p>}</div>
-      <div className="chat-questions">{questions.map(([question, response]) => <button key={question} onClick={() => setAnswer(response)}>{question}<ArrowRight size={12} /></button>)}</div>
+      <div className="chat-head"><span className="chat-avatar"><MessageCircle size={16} /></span><span><b>CineMax AI</b><small>{copy.subtitle}</small></span><button className="chat-close" onClick={() => setOpen(false)} aria-label={copy.close}><X size={15} /></button></div>
+      <div className="chat-messages" aria-live="polite">
+        {messages.map((message, index) => <p key={`${message.role}-${index}`} className={`chat-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`}>{message.content}</p>)}
+        {sending && <p className="chat-message is-assistant chat-loading">{copy.thinking}</p>}
+        <div ref={messagesEnd} />
+      </div>
+      {messages.length === 1 && <div className="chat-questions">{copy.suggestions.map((suggestion) => <button key={suggestion} disabled={sending} onClick={() => sendMessage(suggestion)}>{suggestion}<ArrowRight size={12} /></button>)}</div>}
+      {error && <p className="chat-error" role="alert">{error}</p>}
+      <form className="chat-compose" onSubmit={(event) => { event.preventDefault(); sendMessage() }}>
+        <input value={question} maxLength={700} onChange={(event) => setQuestion(event.target.value)} placeholder={copy.placeholder} aria-label={copy.placeholder} disabled={sending} />
+        <button className="chat-send" type="submit" aria-label={copy.send} disabled={!question.trim() || sending}><ArrowRight size={15} /></button>
+      </form>
     </section>}
     <button className="chat-launcher" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={open ? 'Закрыть CineMax Bot' : 'Открыть CineMax Bot'}>
-      <span className="chat-launch-icon"><MessageCircle size={16} /></span>{open ? 'Закрыть' : 'CineMax Bot'}<span className="chat-status-dot" />
+      <span className="chat-launch-icon"><MessageCircle size={16} /></span>{open ? copy.close : 'CineMax AI'}<span className="chat-status-dot" />
     </button>
   </div>
 }
 
 function App() {
   const { error, clearError } = useFirestoreStatus()
-  return <div className="app"><Header />{error && <div className="firebase-error" role="alert"><span>Firebase: {error}</span><button onClick={clearError} aria-label="Закрыть сообщение">×</button></div>}<AppRouter pages={{ home: <HomePage />, booking: <BookingPage />, catalog: <CatalogPage />, movieDetails: <MovieDetailsPage />, cart: <CartPage />, favorites: <FavoritesPage />, login: <AuthPage mode="login" />, register: <AuthPage mode="register" />, profile: <ProfilePage />, admin: <AdminPage />, notFound: <NotFoundPage /> }} /><ChatBotWidget /><Footer /></div>
+  return <div className="app"><Header />{error && <div className="firebase-error" role="alert"><span>Firebase: {error}</span><button onClick={clearError} aria-label="Закрыть сообщение">×</button></div>}<AppRouter pages={{ home: <HomePage />, booking: <BookingPage />, catalog: <CatalogPage />, sessions: <SessionsPage />, movieDetails: <MovieDetailsPage />, cart: <CartPage />, favorites: <FavoritesPage />, login: <AuthPage mode="login" />, register: <AuthPage mode="register" />, profile: <ProfilePage />, admin: <AdminPage />, notFound: <NotFoundPage /> }} /><ChatBotWidget /><Footer /></div>
 }
 
 export default App

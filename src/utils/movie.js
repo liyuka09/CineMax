@@ -18,15 +18,22 @@ export const descriptionFor = (movie, language) => {
 
 const genreAliases = {
   фантастика: 'Фантастика',
+  fantasy: 'Фантастика',
+  fantastic: 'Фантастика',
+  fantezi: 'Фантастика',
   'sci-fi': 'Фантастика',
   'science fiction': 'Фантастика',
   'научная фантастика': 'Фантастика',
+  'sci-fi action': ['Фантастика', 'Боевик'],
+  'science fiction action': ['Фантастика', 'Боевик'],
   драма: 'Драма',
   drama: 'Драма',
+  melodrama: 'Мелодрама',
   комедия: 'Комедия',
   comedy: 'Комедия',
   приключения: 'Приключения',
   adventure: 'Приключения',
+  adventures: 'Приключения',
   мультфильм: 'Мультфильм',
   мультфильмы: 'Мультфильм',
   animation: 'Мультфильм',
@@ -34,12 +41,43 @@ const genreAliases = {
   боевик: 'Боевик',
   action: 'Боевик',
   экшн: 'Боевик',
+  family: 'Семейное',
+  'kids & family': 'Семейное',
+  'семейное': 'Семейное',
+  horror: 'Ужасы',
+  horrors: 'Ужасы',
+  ужасы: 'Ужасы',
+  musical: 'Мюзикл',
+  musicals: 'Мюзикл',
+  мюзикл: 'Мюзикл',
+  crime: 'Криминал',
+  mystery: 'Детектив',
+  'superhero film': 'Фильм о супергероях',
+  thriller: 'Триллер',
+}
+
+const genreTranslations = {
+  'Фантастика': { kg: 'Фантастика', en: 'Sci-fi' },
+  'Драма': { kg: 'Драма', en: 'Drama' },
+  'Мелодрама': { kg: 'Мелодрама', en: 'Melodrama' },
+  'Комедия': { kg: 'Комедия', en: 'Comedy' },
+  'Приключения': { kg: 'Укмуштуу окуялар', en: 'Adventure' },
+  'Мультфильм': { kg: 'Мультфильм', en: 'Animation' },
+  'Боевик': { kg: 'Экшн', en: 'Action' },
+  'Семейное': { kg: 'Үй-бүлөлүк', en: 'Family' },
+  'Ужасы': { kg: 'Коркунучтуу', en: 'Horror' },
+  'Мюзикл': { kg: 'Мюзикл', en: 'Musical' },
+  'Криминал': { kg: 'Криминал', en: 'Crime' },
+  'Детектив': { kg: 'Детектив', en: 'Mystery' },
+  'Фильм о супергероях': { kg: 'Супербаатырлар жөнүндө фильм', en: 'Superhero' },
+  'Триллер': { kg: 'Триллер', en: 'Thriller' },
 }
 
 const normalizeGenreName = (genre) => {
   const name = String(genre || '').trim()
   if (!name) return ''
-  return genreAliases[name.toLowerCase()] || name
+  const key = name.toLowerCase().replace(/[‐‑‒–—]/g, '-').replace(/\s+/g, ' ')
+  return genreAliases[key] || name
 }
 
 export const normalizeGenres = (value) => {
@@ -51,11 +89,19 @@ export const normalizeGenres = (value) => {
 
   return [...new Set(rawGenres
     .flatMap((genre) => typeof genre === 'string' ? genre.split(/[,;|/]+/) : [])
-    .map(normalizeGenreName)
+    .flatMap((genre) => {
+      const normalized = normalizeGenreName(genre)
+      return Array.isArray(normalized) ? normalized : [normalized]
+    })
     .filter(Boolean))]
 }
 
 export const genresForMovie = (movie) => normalizeGenres(movie?.genre)
+
+export const genreLabel = (genre, language) => {
+  const normalized = normalizeGenreName(genre)
+  return genreTranslations[normalized]?.[language] || normalized
+}
 
 export const movieMatchesGenre = (movie, genre) => {
   if (!genre) return true

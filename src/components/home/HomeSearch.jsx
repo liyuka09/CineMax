@@ -19,7 +19,6 @@ export default function HomeSearch({ language, value, onChange }) {
       <label className="home-search-field">
         <Search size={19} aria-hidden="true" />
         <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={text.placeholder} aria-label={text.placeholder} data-testid="search-input" />
-        <kbd>⌕</kbd>
       </label>
     </section>
   )

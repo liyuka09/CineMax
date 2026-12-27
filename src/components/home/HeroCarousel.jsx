@@ -5,12 +5,12 @@ import { descriptionFor, titleFor } from '../../utils/movie'
 import { useLanguage } from '../../contexts'
 
 const labels = {
-  ru: { tag: 'Премьера недели', action: 'Смотреть сеансы', secondary: 'О фильме', empty: 'Добавьте фильмы через админ-панель' },
-  kg: { tag: 'Аптанын премьерасы', action: 'Сеанстарды көрүү', secondary: 'Фильм жөнүндө', empty: 'Админ панелинен фильм кошуңуз' },
-  en: { tag: 'Premiere of the week', action: 'View showtimes', secondary: 'About the film', empty: 'Add films in the admin panel' },
+  ru: { tag: 'Премьера недели', action: 'Смотреть сеансы', secondary: 'О фильме', empty: 'Добавьте фильмы через админ-панель', loading: 'Загружаем афишу…' },
+  kg: { tag: 'Аптанын премьерасы', action: 'Сеанстарды көрүү', secondary: 'Фильм жөнүндө', empty: 'Админ панелинен фильм кошуңуз', loading: 'Афиша жүктөлүүдө…' },
+  en: { tag: 'Premiere of the week', action: 'View showtimes', secondary: 'About the film', empty: 'Add films in the admin panel', loading: 'Loading movies…' },
 }
 
-export default function HeroCarousel({ movies }) {
+export default function HeroCarousel({ movies, loading = false }) {
   const { language } = useLanguage()
   const [activeIndex, setActiveIndex] = useState(0)
   const copy = labels[language] || labels.ru
@@ -19,7 +19,7 @@ export default function HeroCarousel({ movies }) {
   const movie = featuredMovies[slideIndex]
   const showSlide = (index) => setActiveIndex((index + featuredMovies.length) % featuredMovies.length)
 
-  if (!movie) return <section className="home-hero" aria-label="Избранные фильмы"><div className="home-hero-content"><p className="home-eyebrow">{copy.tag}</p><h1>{copy.empty}</h1></div></section>
+  if (!movie) return <section className="home-hero" aria-label="Избранные фильмы" aria-busy={loading}><div className="home-hero-content"><p className="home-eyebrow">{copy.tag}</p><h1>{loading ? copy.loading : copy.empty}</h1></div></section>
 
   return (
     <section

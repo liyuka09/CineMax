@@ -9,7 +9,18 @@ const categories = [
   { genre: 'Боевик', icon: Swords, title: { ru: 'Боевик', kg: 'Экшн', en: 'Action' } },
 ]
 
-export default function CategoryGrid({ movies, language, activeCategory, onSelect }) {
+export default function CategoryGrid({ movies, language, activeCategory, onSelect, loading = false }) {
+  const countLabel = (count) => {
+    if (language === 'en') return count === 1 ? 'title' : 'titles'
+    if (language === 'kg') return 'фильм'
+    const lastTwo = count % 100
+    const last = count % 10
+    if (last === 1 && lastTwo !== 11) return 'фильм'
+    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'фильма'
+    return 'фильмов'
+  }
+  const loadingText = language === 'en' ? 'Loading…' : language === 'kg' ? 'Жүктөлүүдө…' : 'Загрузка…'
+
   return (
     <section className="home-categories-section" aria-labelledby="home-categories-title">
       <div className="home-section-heading">
@@ -21,10 +32,10 @@ export default function CategoryGrid({ movies, language, activeCategory, onSelec
           const count = movies.filter((movie) => movieMatchesGenre(movie, genre)).length
           const selected = activeCategory === genre
           return (
-            <button key={genre} className={`home-category-card ${selected ? 'is-selected' : ''}`} onClick={() => onSelect(selected ? '' : genre)} aria-pressed={selected}>
+            <button key={genre} className={`home-category-card ${selected ? 'is-selected' : ''}`} onClick={() => onSelect(selected ? '' : genre)} aria-pressed={selected} disabled={loading} aria-busy={loading}>
               <span className="home-category-icon"><Icon size={19} /></span>
               <span className="home-category-name">{title[language] || title.ru}</span>
-              <span className="home-category-count">{count} {language === 'en' ? (count === 1 ? 'title' : 'titles') : language === 'kg' ? 'фильм' : count === 1 ? 'фильм' : 'фильма'}</span>
+              <span className="home-category-count">{loading ? loadingText : `${count} ${countLabel(count)}`}</span>
               <span className="home-category-arrow">↗</span>
             </button>
           )

@@ -54,9 +54,9 @@ CineMax — адаптивное приложение кинотеатра: ка
 5. Опубликуйте правила из `firestore.rules`: через Firebase Console → Firestore → Rules либо командой `npx firebase-tools deploy --only firestore:rules` (после `firebase login`). `firebase.json` и `.firebaserc` уже указывают файл правил и проект.
 6. Зарегистрируйте отдельный тестовый аккаунт администратора через `/register`.
 7. В Authentication откройте созданного пользователя, скопируйте его UID. В Firestore вручную создайте документ `admins/{UID}` (например, без полей). Это назначит пользователя администратором. Документы `admins` нельзя создавать из приложения.
-8. Войдите этим аккаунтом, добавьте фильмы в `/admin/movies`, затем расписание в `/admin/sessions` и снеки в `/admin/snacks`.
+8. Войдите этим аккаунтом, добавьте фильмы в `/admin/movies`, залы в `/admin/halls`, затем расписание в `/admin/sessions` и снеки в `/admin/snacks`.
 
-Коллекции Firestore: `movies`, `sessions` (с подколлекцией `seats`), `snacks`, `admins` и `users/{uid}/favorites`. При пустых `movies` и `sessions` приложение отображает пустые состояния, а администратор может добавить записи из панели.
+Коллекции Firestore: `movies`, `sessions` (с подколлекцией `seats`), `halls`, `snacks`, `admins` и `users/{uid}/favorites`. При пустых `movies`, `halls` и `sessions` приложение отображает пустые состояния, а администратор может добавить записи из панели.
 
 ## Запуск
 
@@ -67,15 +67,19 @@ npm start
 
 `npm start` запускает frontend и Telegram API одновременно. Остановить оба процесса можно `Ctrl+C`. Для production-сборки запустите `npm run build`.
 
-Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`. Cloudflare Workers настроен в `wrangler.jsonc`: Worker обрабатывает Telegram API и передаёт статические запросы в binding `ASSETS`.
+Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`. Cloudflare Workers настроен в `wrangler.jsonc`: Worker обрабатывает API чата и Telegram, а статические запросы передаёт в binding `ASSETS`.
 
-## Cloudflare Workers и Telegram
+## ИИ-чат и Cloudflare Workers
 
-`wrangler.jsonc` задаёт Worker entrypoint `worker/index.js`, каталог assets `./dist`, binding `ASSETS` и SPA fallback. Путь `/api/telegram/order` использует runtime-переменные Worker и отправляет уведомления в Telegram; остальные запросы проксируются через `env.ASSETS.fetch(request)`.
+Чат обращается к OpenAI-совместимому endpoint `/chat/completions` через серверный маршрут `/api/chat`. Он передаёт последние сообщения беседы и ограниченный список фильмов/сеансов из каталога, ограничивает частоту запросов и не отправляет API-ключ в браузер. Эти данные передаются выбранному AI-провайдеру; не вводите в чат личные и платёжные сведения. Задайте `AI_API_URL` как полный HTTPS URL endpoint (например, адрес вашего AI-провайдера вместе с `/v1/chat/completions`), `AI_MODEL` как имя модели и `AI_API_KEY` как секретный ключ.
+
+Локально добавьте эти переменные в `.env` и запустите `npm start`. Для Cloudflare Worker задайте `AI_API_URL` и `AI_MODEL` в **Settings → Variables and Secrets**, а `AI_API_KEY` — как **Secret**. Для локального Worker preview скопируйте `.dev.vars.example` в `.dev.vars` и заполните значения.
+
+`wrangler.jsonc` задаёт Worker entrypoint `worker/index.js`, каталог assets `./dist`, binding `ASSETS` и SPA fallback. Маршруты `/api/chat` и `/api/telegram/order` обрабатываются Worker; остальные запросы проксируются через `env.ASSETS.fetch(request)`.
 
 В Cloudflare **Build variables** добавьте значения `VITE_FIREBASE_*`, используемые Vite во время сборки. Это build-time переменные; значения `VITE_*` встраиваются в клиентский bundle. Оставьте `VITE_API_URL` пустым, чтобы production frontend вызывал API этого же Worker.
 
-В Worker **Settings → Variables and Secrets** добавьте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Не добавляйте токен под именем `VITE_*`. Для локального Worker preview скопируйте `.dev.vars.example` в `.dev.vars` и заполните значения; `.dev.vars` игнорируется Git.
+В Worker **Settings → Variables and Secrets** добавьте `TELEGRAM_CHAT_ID` как runtime variable и `TELEGRAM_BOT_TOKEN` как runtime secret. Не добавляйте токены или AI-ключ под именем `VITE_*`. Файл `.dev.vars` игнорируется Git.
 
 Cloudflare Builds могут оставить build command `npm run build` и deploy command `npx wrangler deploy`. Локально `npm run deploy` выполняет обе команды; `npm run preview:worker` запускает Wrangler preview. Для обычной разработки `npm start` по-прежнему запускает Vite и Node.js Telegram API.
 
@@ -87,6 +91,9 @@ Cloudflare Builds могут оставить build command `npm run build` и d
 | `TELEGLAM_TOKEN` | Поддержка прежнего написания переменной токена |
 | `TELEGRAM_CHAT_ID` | Чат, в который отправлять уведомления |
 | `TELEGRAM_ALLOWED_ORIGIN` | Разрешённый origin для локального Node.js backend |
+| `AI_API_URL` | Полный HTTPS URL OpenAI-совместимого endpoint `/chat/completions` |
+| `AI_API_KEY` | Секретный API-ключ AI-провайдера; только серверная переменная |
+| `AI_MODEL` | Имя модели AI-провайдера |
 | `VITE_API_URL` | Базовый URL API; пустое значение использует Vite proxy локально и same-origin Worker в production |
 | `VITE_FIREBASE_API_KEY` | Публичный ключ Firebase Web App |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Домен Firebase Authentication |

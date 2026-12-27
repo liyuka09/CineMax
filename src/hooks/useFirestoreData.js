@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useAuth, useFirestoreStatus } from '../contexts'
 import { firestore } from '../firebase'
+import { generateRecurringSessions, isUpcomingSession } from '../utils/session'
 import {
-  subscribeAllSessions, subscribeMovies, subscribeOrders, subscribeSessionSeats, subscribeSessions, subscribeSnacks,
+  subscribeAllSessions, subscribeHalls, subscribeMovies, subscribeOrders, subscribeSessionSeats, subscribeSessions, subscribeSnacks,
 } from '../services/firestore'
 
 function useLiveData(subscribe, dependencies) {
@@ -32,6 +33,17 @@ function useLiveData(subscribe, dependencies) {
   return { data, loading }
 }
 
+function useSessionClock() {
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  return now
+}
+
 export function useMovies() {
   const { data: movies, loading } = useLiveData(subscribeMovies, [])
   return { movies, loading }
@@ -42,16 +54,33 @@ export function useSnacks() {
   return { snacks, loading }
 }
 
-export function useSessions(movieId) {
-  const { data: sessions, loading } = useLiveData((onNext, onError) => movieId
+export function useHalls() {
+  const { data: halls, loading } = useLiveData(subscribeHalls, [])
+  return { halls, loading }
+}
+
+export function useSessions(movieId, movie) {
+  const { data, loading } = useLiveData((onNext, onError) => movieId
     ? subscribeSessions(movieId, onNext, onError)
     : () => {}, [movieId])
+  const now = useSessionClock()
+  const sessions = [
+    ...data.filter((session) => isUpcomingSession(session, now)),
+    ...generateRecurringSessions(movie, now),
+  ].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
   return { sessions, loading }
 }
 
-export function useAllSessions() {
+export function useAllSessions(movies) {
   const { data: sessions, loading } = useLiveData(subscribeAllSessions, [])
-  return { sessions, loading }
+  const now = useSessionClock()
+  const visibleSessions = movies
+    ? [
+      ...sessions.filter((session) => isUpcomingSession(session, now)),
+      ...movies.flatMap((movie) => generateRecurringSessions(movie, now)),
+    ].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
+    : sessions
+  return { sessions: visibleSessions, loading }
 }
 
 export function useSessionSeats(sessionId) {

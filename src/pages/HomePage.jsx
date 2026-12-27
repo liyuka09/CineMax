@@ -9,17 +9,17 @@ import { useMovies } from '../hooks/useFirestoreData'
 
 export default function HomePage() {
   const { language } = useLanguage()
-  const { movies } = useMovies()
+  const { movies, loading } = useMovies()
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('')
 
   return (
     <main className="home-page page-shell">
-      <HeroCarousel movies={movies} />
+      <HeroCarousel movies={movies} loading={loading} />
       <HomeSearch language={language} value={query} onChange={setQuery} />
-      <CategoryGrid movies={movies} language={language} activeCategory={activeCategory} onSelect={setActiveCategory} />
-      <MovieRail movies={movies} language={language} query={query} activeCategory={activeCategory} onClearCategory={() => setActiveCategory('')} />
-      <PromoBlock movies={movies} language={language} />
+      <CategoryGrid movies={movies} language={language} activeCategory={activeCategory} onSelect={setActiveCategory} loading={loading} />
+      <MovieRail movies={movies} language={language} query={query} activeCategory={activeCategory} onClearCategory={() => setActiveCategory('')} loading={loading} />
+      <PromoBlock movies={movies} language={language} loading={loading} />
     </main>
   )
 }
