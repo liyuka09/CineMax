@@ -168,9 +168,10 @@ h1, h2, h3 { font-family: var(--font-display); }
 .mini-empty { min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--muted); font-size: 10px; }
 .mini-empty svg { color: var(--subtle); }
 .mini-empty small { color: var(--subtle); font-size: 9px; }
-.order-items { display: flex; flex-direction: column; gap: 10px; max-height: 140px; overflow: auto; }
+.order-items { display: flex; flex-direction: column; gap: 10px; max-height: 220px; overflow: auto; }
 .order-item { display: grid; grid-template-columns: 39px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .order-item img { width: 39px; height: 48px; border-radius: 5px; object-fit: contain; }
+.order-snack-emoji { width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); font-size: 20px; }
 .order-item div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .order-item b { font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order-item span, .order-item small { color: var(--muted); font-size: 8px; }

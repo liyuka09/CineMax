@@ -31,7 +31,7 @@ const words = {
     details: 'О фильме', duration: 'мин', rating: 'Рейтинг', movies: 'Фильмы',
     search: 'Поиск фильмов...', all: 'Все жанры', sort: 'Сначала популярные',
     noResults: 'По запросу', noResultsEnd: 'фильмов нет', reset: 'Сбросить фильтры',
-    catalogTitle: 'Сейчас в кино', catalogSub: 'Истории, которые хочется увидеть на большом экране.',
+    catalogTitle: 'Фильмы', catalogSub: 'Истории, которые хочется увидеть на большом экране.',
     back: 'Назад к афише', book: 'Выбрать сеанс', login: 'Войти', register: 'Создать аккаунт',
     email: 'Электронная почта', password: 'Пароль', name: 'Ваше имя', phone: 'Телефон',
     pay: 'Отправить заказ', success: 'Заказ отправлен', successSub: 'Запрос отправлен администратору. Места подтвердят отдельно; оплата не списывалась.',
@@ -57,7 +57,7 @@ const words = {
     details: 'Фильм жөнүндө', duration: 'мүн', rating: 'Рейтинг', movies: 'Фильмдер',
     search: 'Фильм издөө...', all: 'Бардык жанрлар', sort: 'Популярдуулугу боюнча',
     noResults: 'Сурам боюнча', noResultsEnd: 'фильм табылган жок', reset: 'Чыпкаларды тазалоо',
-    catalogTitle: 'Азыр кинодо', catalogSub: 'Чоң экрандан көрүүгө татыктуу окуялар.',
+    catalogTitle: 'Фильмдер', catalogSub: 'Чоң экрандан көрүүгө татыктуу окуялар.',
     back: 'Афишага кайтуу', book: 'Сеансты тандоо', login: 'Кирүү', register: 'Аккаунт түзүү',
     email: 'Электрондук почта', password: 'Сыр сөз', name: 'Атыңыз', phone: 'Телефон',
     pay: 'Буйрутманы жөнөтүү', success: 'Буйрутма жөнөтүлдү', successSub: 'Буйрутма администраторго жөнөтүлдү. Орундар өзүнчө ырасталат; төлөм алынган жок.',
@@ -83,7 +83,7 @@ const words = {
     details: 'About the movie', duration: 'min', rating: 'Rating', movies: 'Movies',
     search: 'Search movies...', all: 'All genres', sort: 'Most popular',
     noResults: 'No movies for', noResultsEnd: 'were found', reset: 'Reset filters',
-    catalogTitle: 'Now showing', catalogSub: 'Stories worth seeing on the big screen.',
+    catalogTitle: 'Movies', catalogSub: 'Stories worth seeing on the big screen.',
     back: 'Back to movies', book: 'Choose a session', login: 'Sign in', register: 'Create account',
     email: 'Email address', password: 'Password', name: 'Your name', phone: 'Phone',
     pay: 'Send order', success: 'Order sent', successSub: 'Your request was sent to the administrator. Seats are confirmed separately; no payment was taken.',
@@ -300,7 +300,10 @@ function BookingPage() {
         <aside className="order-panel">
           <section className="panel order-card">
             <div className="panel-title-row"><h2>{t.cart}</h2><span className="muted-count">{count}</span></div>
-            {existingSeats.length ? <div className="order-items">{existingSeats.map((item) => <div className="order-item" key={item.id}><img src={movie.poster} alt="" /><div><b>{item.movieTitle}</b><span>{item.time} · {item.hall}</span><small>{item.seat.replace('-', ' ряд · ')} место</small></div><strong>{item.price}<small>сом</small></strong></div>)}</div> : <div className="mini-empty"><Ticket size={20} /><span>{t.emptyCart}</span><small>Выберите места на схеме</small></div>}
+            {existingSeats.length || cart.snacks.length ? <div className="order-items">
+              {existingSeats.map((item) => <div className="order-item" key={item.id}><img src={movie.poster} alt="" /><div><b>{item.movieTitle}</b><span>{item.time} · {item.hall}</span><small>{item.seat.replace('-', ' ряд · ')} место</small></div><strong>{item.price}<small>сом</small></strong></div>)}
+              {cart.snacks.map((item) => <div className="order-item order-snack-item" key={`snack-${item.id}`}><span className="order-snack-emoji" aria-hidden="true">{getSnackEmoji(item)}</span><div><b>{item.name}</b><span>{item.quantity} × {item.price} сом</span></div><strong>{(item.price * item.quantity).toLocaleString('ru-RU')}<small>сом</small></strong></div>)}
+            </div> : <div className="mini-empty"><Ticket size={20} /><span>{t.emptyCart}</span><small>Выберите места или добавьте снеки</small></div>}
             <div className="divider" />
             <div className="total-line"><span>{t.total}</span><strong data-testid="cart-total">{orderTotal.toLocaleString('ru-RU')} <small>сом</small></strong></div>
             <Link to="/cart" className={`button button-primary order-checkout ${!count ? 'button-muted' : ''}`}>{t.checkout}<ArrowRight size={16} /></Link>

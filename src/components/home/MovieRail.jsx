@@ -10,9 +10,9 @@ const tabs = {
 }
 
 const railCopy = {
-  ru: { title: 'Сегодня в кино', empty: 'По вашему запросу фильмов не найдено', loading: 'Загружаем афишу…', all: 'Вся афиша' },
-  kg: { title: 'Бүгүн кинодо', empty: 'Сурамыңыз боюнча фильм табылган жок', loading: 'Афиша жүктөлүүдө…', all: 'Бардык афиша' },
-  en: { title: 'Now showing', empty: 'No movies match your search', loading: 'Loading movies…', all: 'Full lineup' },
+  ru: { title: 'Фильмы', empty: 'По вашему запросу фильмов не найдено', loading: 'Загружаем афишу…', all: 'Вся афиша' },
+  kg: { title: 'Фильмдер', empty: 'Сурамыңыз боюнча фильм табылган жок', loading: 'Афиша жүктөлүүдө…', all: 'Бардык афиша' },
+  en: { title: 'Movies', empty: 'No movies match your search', loading: 'Loading movies…', all: 'Full lineup' },
 }
 
 export default function MovieRail({ movies, language, query, activeCategory, onClearCategory, loading = false }) {
