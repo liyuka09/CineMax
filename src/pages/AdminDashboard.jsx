@@ -29,7 +29,9 @@ const navigation = [
 ]
 
 const initialForm = {
-  title: '',
+  titleRu: '',
+  titleKg: '',
+  titleEn: '',
   genre: '',
   year: String(new Date().getFullYear()),
   rating: '8.0',
@@ -80,7 +82,9 @@ export default function AdminDashboard() {
 
   const openEdit = (movie) => {
     setForm({
-      title: titleFor(movie, 'ru'),
+      titleRu: titleFor(movie, 'ru'),
+      titleKg: titleFor(movie, 'kg'),
+      titleEn: titleFor(movie, 'en'),
       genre: genresForMovie(movie).join(', '),
       year: String(movie.year),
       rating: String(movie.rating),
@@ -100,9 +104,9 @@ export default function AdminDashboard() {
     event.preventDefault()
     const updated = {
       title: {
-        ru: form.title,
-        kg: modal.movie?.title?.kg || form.title,
-        en: modal.movie?.title?.en || form.title,
+        ru: form.titleRu.trim(),
+        kg: form.titleKg.trim(),
+        en: form.titleEn.trim(),
       },
       genre: normalizeGenres(form.genre),
       year: Number(form.year),
@@ -444,5 +448,5 @@ function AdminModal({ modal, form, setForm, onClose, onSave, onDelete, language 
   if (modal.type === 'details') {
     return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="admin-modal admin-details-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><img src={modal.movie.poster} alt={`Постер фильма «${movieTitle}»`} /><div><span className="home-section-kicker">КАРТОЧКА ФИЛЬМА</span><h2 id="admin-modal-title">{movieTitle}</h2><p>{modal.movie.year} · {genresForMovie(modal.movie).map((genre) => genreLabel(genre, language)).join(' / ')} · {modal.movie.age}</p><p>{descriptionFor(modal.movie, language)}</p><strong>{modal.movie.price} сом · рейтинг {modal.movie.rating}</strong></div></section></div>
   }
-  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="admin-modal admin-editor-modal" onSubmit={onSave} role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" type="button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><span className="home-section-kicker">КАТАЛОГ ФИЛЬМОВ</span><h2 id="admin-modal-title">{modal.type === 'edit' ? 'Редактировать фильм' : 'Добавить фильм'}</h2><label>Название<input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label><div className="admin-form-grid"><label>Жанры<input required value={form.genre} onChange={(event) => setForm({ ...form, genre: event.target.value })} placeholder="Драма, Фантастика" /></label><label>Год<input required type="number" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label><label>Рейтинг<input required type="number" min="0" max="10" step=".1" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Цена билета<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Длительность, мин<input required type="number" min="1" value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} /></label><label>Возрастной рейтинг<select value={form.age} onChange={(event) => setForm({ ...form, age: event.target.value })}><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select></label></div><label>Постер URL<input type="url" value={form.poster} onChange={(event) => setForm({ ...form, poster: event.target.value })} /></label><label>Фон URL<input type="url" value={form.backdrop} onChange={(event) => setForm({ ...form, backdrop: event.target.value })} /></label><label>Описание на русском<textarea rows="3" value={form.descriptionRu} onChange={(event) => setForm({ ...form, descriptionRu: event.target.value })} /></label><label>Описание на кыргызском<textarea rows="3" value={form.descriptionKg} onChange={(event) => setForm({ ...form, descriptionKg: event.target.value })} /></label><label>Описание на английском<textarea rows="3" value={form.descriptionEn} onChange={(event) => setForm({ ...form, descriptionEn: event.target.value })} /></label><div className="admin-modal-actions"><button className="button button-secondary" type="button" onClick={onClose}>Отмена</button><button className="button button-primary" type="submit">{modal.type === 'edit' ? 'Сохранить изменения' : 'Добавить фильм'}</button></div></form></div>
+  return <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><form className="admin-modal admin-editor-modal" onSubmit={onSave} role="dialog" aria-modal="true" aria-labelledby="admin-modal-title"><button className="admin-modal-close" type="button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button><span className="home-section-kicker">КАТАЛОГ ФИЛЬМОВ</span><h2 id="admin-modal-title">{modal.type === 'edit' ? 'Редактировать фильм' : 'Добавить фильм'}</h2><label>Название на русском<input required value={form.titleRu} onChange={(event) => setForm({ ...form, titleRu: event.target.value })} /></label><label>Название на кыргызском<input required value={form.titleKg} onChange={(event) => setForm({ ...form, titleKg: event.target.value })} /></label><label>Название на английском<input required value={form.titleEn} onChange={(event) => setForm({ ...form, titleEn: event.target.value })} /></label><div className="admin-form-grid"><label>Жанры<input required value={form.genre} onChange={(event) => setForm({ ...form, genre: event.target.value })} placeholder="Драма, Фантастика" /></label><label>Год<input required type="number" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} /></label><label>Рейтинг<input required type="number" min="0" max="10" step=".1" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Цена билета<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Длительность, мин<input required type="number" min="1" value={form.duration} onChange={(event) => setForm({ ...form, duration: event.target.value })} /></label><label>Возрастной рейтинг<select value={form.age} onChange={(event) => setForm({ ...form, age: event.target.value })}><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select></label></div><label>Постер URL<input type="url" value={form.poster} onChange={(event) => setForm({ ...form, poster: event.target.value })} /></label><label>Фон URL<input type="url" value={form.backdrop} onChange={(event) => setForm({ ...form, backdrop: event.target.value })} /></label><label>Описание на русском<textarea rows="3" value={form.descriptionRu} onChange={(event) => setForm({ ...form, descriptionRu: event.target.value })} /></label><label>Описание на кыргызском<textarea rows="3" value={form.descriptionKg} onChange={(event) => setForm({ ...form, descriptionKg: event.target.value })} /></label><label>Описание на английском<textarea rows="3" value={form.descriptionEn} onChange={(event) => setForm({ ...form, descriptionEn: event.target.value })} /></label><div className="admin-modal-actions"><button className="button button-secondary" type="button" onClick={onClose}>Отмена</button><button className="button button-primary" type="submit">{modal.type === 'edit' ? 'Сохранить изменения' : 'Добавить фильм'}</button></div></form></div>
 }

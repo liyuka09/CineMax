@@ -1,6 +1,24 @@
 import { movieDescriptions } from './movieDescriptions.js'
+import { movieTitles } from './movieTitles.js'
 
-export const titleFor = (movie, language) => movie?.title?.[language] || movie?.title?.ru || ''
+export const titleFor = (movie, language) => {
+  const storedTitle = typeof movie?.title === 'string'
+    ? { ru: movie.title }
+    : movie?.title && typeof movie.title === 'object'
+      ? movie.title
+      : {}
+  const builtinTitle = movieTitles[movie?.id]
+  const savedTranslations = ['ru', 'kg', 'en']
+    .map((key) => String(storedTitle[key] || '').trim().toLocaleLowerCase())
+    .filter(Boolean)
+  const hasDistinctTranslations = new Set(savedTranslations).size > 1
+
+  if (hasDistinctTranslations) {
+    return String(storedTitle[language] || builtinTitle?.[language] || storedTitle.ru || '').trim()
+  }
+
+  return String(builtinTitle?.[language] || storedTitle[language] || storedTitle.ru || storedTitle.en || storedTitle.kg || '').trim()
+}
 
 export const descriptionFor = (movie, language) => {
   const description = movie?.description
