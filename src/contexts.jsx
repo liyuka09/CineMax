@@ -104,7 +104,9 @@ function FirebaseAuthProvider({ children }) {
 
   const signInWithGoogle = useCallback(async () => {
     if (!firebaseAuth || !firestore) throw new Error('Firebase не настроен.')
-    const credential = await signInWithPopup(firebaseAuth, new GoogleAuthProvider())
+    const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ prompt: 'select_account' })
+    const credential = await signInWithPopup(firebaseAuth, provider)
     const profile = {
       uid: credential.user.uid,
       email: credential.user.email || '',

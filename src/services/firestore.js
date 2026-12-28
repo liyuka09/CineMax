@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDocsFromServer, onSnapshot, query, setDoc, Timestamp, where,
+  collection, deleteDoc, doc, getDocsFromServer, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
 import { findScheduleConflict, getSessionStartTime } from '../utils/session'
@@ -54,6 +54,12 @@ export function subscribeOrders(onNext, onError, uid) {
   return onSnapshot(orders, (snapshot) => {
     onNext(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)))
   }, onError)
+}
+
+export async function saveOrder(order) {
+  const orderRef = doc(requireFirestore(), 'orders', order.orderId)
+  await setDoc(orderRef, { ...order, createdAt: serverTimestamp() })
+  return orderRef.id
 }
 
 export async function saveMovie(movie, id) {

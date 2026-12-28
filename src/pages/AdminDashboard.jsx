@@ -358,7 +358,39 @@ function OperationsTable({ compact = false }) {
   return (
     <section className={`admin-panel operations-panel ${compact ? 'is-compact' : ''}`}>
       <div className="admin-panel-heading"><div><span>ПОСЛЕДНИЕ ОПЕРАЦИИ</span><h2>{compact ? 'Последние операции' : 'Операции и заказы'}</h2></div>{compact && <Link to="/admin/orders">Все операции<ArrowRight size={13} /></Link>}</div>
-      <div className="admin-operations-table"><div className="admin-operation-row admin-operation-head"><span>ОПЕРАЦИЯ</span><span>ДАТА</span><span>СУММА</span><span>СТАТУС</span></div>{operations.map((order) => { const date = order.createdAt?.toDate?.(); const itemCount = (order.seats?.length || 0) + (order.snacks || []).reduce((sum, item) => sum + (item.quantity || 0), 0); return <div className="admin-operation-row" key={order.id}><span className="admin-operation-name"><i className="received"><ArrowDownRight size={14} /></i><span><b>Заказ · {itemCount} позиций</b><small>{order.customerEmail || 'Клиент'} · {order.id}</small></span></span><span>{date ? date.toLocaleString('ru-RU') : '—'}</span><strong className="positive">+ {Number(order.total || 0).toLocaleString('ru-RU')} сом</strong><span className="operation-status">{order.status || 'Подтверждён'}</span></div> })}{!operations.length && <p className="admin-no-results">Заказов в Firestore пока нет.</p>}</div>
+      <div className="admin-operations-table">
+        <div className="admin-operation-row admin-operation-head"><span>ЗАКАЗ И КЛИЕНТ</span><span>ДАТА И ВРЕМЯ</span><span>СУММА</span><span>СТАТУС</span></div>
+        {operations.map((order) => {
+          const date = order.createdAt?.toDate?.()
+          const itemCount = (order.seats?.length || 0) + (order.snacks || []).reduce((sum, item) => sum + (item.quantity || 0), 0)
+          const items = [
+            ...(order.seats || []).map((seat) => {
+              const showtime = [seat.date, seat.time].filter(Boolean).join(' ')
+              const place = seat.seat ? `ряд/место ${seat.seat}` : ''
+              return `${seat.movieTitle || 'Билет'}${showtime ? ` · ${showtime}` : ''}${seat.hall ? ` · ${seat.hall}` : ''}${place ? ` · ${place}` : ''} · ${Number(seat.price || 0).toLocaleString('ru-RU')} сом`
+            }),
+            ...(order.snacks || []).map((snack) => `${snack.name || 'Снек'} × ${Number(snack.quantity || 0)} · ${(Number(snack.price || 0) * Number(snack.quantity || 0)).toLocaleString('ru-RU')} сом`),
+          ]
+          const status = order.status === 'new' ? 'Новый' : order.status || 'Новый'
+          return (
+            <div className="admin-operation-row" key={order.id}>
+              <span className="admin-operation-name">
+                <i className="received"><ArrowDownRight size={14} /></i>
+                <span className="admin-order-summary">
+                  <b>{order.customerName || 'Клиент'} · {itemCount} позиций</b>
+                  <small>{order.customerEmail || 'Email не указан'} · {order.phone || 'Телефон не указан'}</small>
+                  <small>Заказ {order.orderId || order.id}</small>
+                  {items.length > 0 && <ul className="admin-order-items">{items.map((item, index) => <li key={`${order.id}-item-${index}`}>{item}</li>)}</ul>}
+                </span>
+              </span>
+              <span>{date ? date.toLocaleString('ru-RU') : '—'}</span>
+              <strong className="positive">{Number(order.total || 0).toLocaleString('ru-RU')} сом</strong>
+              <span className="operation-status">{status}</span>
+            </div>
+          )
+        })}
+        {!operations.length && <p className="admin-no-results">Заказов в Firestore пока нет.</p>}
+      </div>
     </section>
   )
 }

@@ -16,6 +16,37 @@ service cloud.firestore {
         && request.resource.data.expiresAt <= request.time + duration.value(10, 'm');
     }
 
+    function validOrder(orderId) {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'uid', 'orderId', 'customerName', 'customerEmail', 'phone',
+          'seats', 'snacks', 'total', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'orderId', 'customerName', 'customerEmail', 'phone',
+          'seats', 'snacks', 'total', 'status', 'createdAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.orderId == orderId
+        && data.customerName is string
+        && data.customerName.size() > 0
+        && data.customerName.size() <= 100
+        && data.customerEmail is string
+        && data.customerEmail.size() <= 254
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 18
+        && data.seats is list
+        && data.seats.size() <= 10
+        && data.snacks is list
+        && data.snacks.size() <= 10
+        && data.total is number
+        && data.total >= 0
+        && data.total <= 1000000
+        && data.status == 'new'
+        && data.createdAt is timestamp;
+    }
+
     match /movies/{movieId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -64,7 +95,7 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && validOrder(orderId);
       allow update, delete: if isAdmin();
     }
 

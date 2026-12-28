@@ -15,6 +15,7 @@ import SessionsPage from './pages/SessionsPage'
 import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
 import { useAllSessions, useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
+import { saveOrder } from './services/firestore'
 import { getBishkekDate, isUpcomingSession } from './utils/session'
 import { firebaseFunctions } from './firebase'
 
@@ -382,10 +383,12 @@ function CartPage() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [notificationWarning, setNotificationWarning] = useState('')
+  const [telegramWarning, setTelegramWarning] = useState('')
   const total = cart.seats.reduce((sum, item) => sum + item.price, 0) + cart.snacks.reduce((sum, item) => sum + item.price * item.quantity, 0)
   const submitOrder = async (event) => {
     event.preventDefault()
     if (sending) return
+    if (!user) { setError('Войдите в аккаунт, чтобы заказ сохранился в истории и панели администратора.'); return }
     if (cartLoading) { setError('Подождите, пока корзина загрузится.'); return }
     if (!cart.seats.length && !cart.snacks.length) { setError('Сначала добавьте билет или товар в заказ.'); return }
     if (cart.seats.some((seat) => !isUpcomingSession(seat))) { setError(t.expiredSeats); return }
@@ -398,49 +401,71 @@ function CartPage() {
     setSending(true)
     try {
       const orderId = `CMX-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-      const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-      const response = await fetch(`${apiUrl}/api/telegram/order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId,
-          customerName,
-          customerEmail: user?.email || '',
-          phone: String(form.get('phone') || ''),
-          seats: cart.seats,
-          snacks: cart.snacks,
-          total,
-        }),
+      await saveOrder({
+        uid: user.uid,
+        orderId,
+        customerName,
+        customerEmail: user.email || '',
+        phone: String(form.get('phone') || ''),
+        seats: cart.seats.map(({ sessionId, movieId, movieTitle, date, time, hall, seat, price }) => ({
+          sessionId, movieId, movieTitle, date, time, hall, seat, price: Number(price),
+        })),
+        snacks: cart.snacks.map(({ id, name, price, quantity }) => ({
+          id, name, price: Number(price), quantity: Number(quantity),
+        })),
+        total,
+        status: 'new',
       })
-      if (response.status === 503) {
-        throw new Error('Заказы временно не отправляются: администратору нужно настроить Telegram.')
+
+      const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+      try {
+        const response = await fetch(`${apiUrl}/api/telegram/order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId,
+            customerName,
+            customerEmail: user.email || '',
+            phone: String(form.get('phone') || ''),
+            seats: cart.seats,
+            snacks: cart.snacks,
+            total,
+          }),
+        })
+        if (response.status === 503) throw new Error('Telegram не настроен на сервере.')
+        if (response.status === 502) throw new Error('Telegram не принял уведомление.')
+        if (response.status === 429) throw new Error('Слишком много попыток отправки в Telegram.')
+        if (response.status === 500 && response.headers.get('content-type')?.includes('text/plain')) {
+          throw new Error('Локальный API заказов не запущен.')
+        }
+        if (!response.ok) throw new Error(`Telegram API вернул ошибку (${response.status}).`)
+      } catch (telegramError) {
+        console.error('Order was saved but Telegram notification failed:', telegramError)
+        const reason = telegramError instanceof Error ? telegramError.message : 'Не удалось отправить уведомление.'
+        setTelegramWarning(`Заказ сохранён, но Telegram не получил уведомление: ${reason} Администратор увидит заказ в панели.`)
       }
-      if (response.status === 502) throw new Error('Telegram не принял заказ. Попробуйте позже.')
-      if (response.status === 429) throw new Error('Слишком много попыток. Подождите немного и повторите.')
-      if (response.status === 500 && response.headers.get('content-type')?.includes('text/plain')) {
-        throw new Error('Локальный API заказов не запущен. Выполните npm run server в отдельном терминале.')
-      }
-      if (!response.ok) throw new Error(`Сервис заказов вернул ошибку (${response.status}).`)
       if (!clearCart()) {
-        setNotificationWarning('Заказ отправлен в Telegram, но не удалось очистить локальную корзину.')
+        setNotificationWarning('Заказ сохранён, но не удалось очистить локальную корзину.')
       }
       setCompletedOrderId(orderId)
       setSubmitted(true)
     } catch (checkoutError) {
       console.error('Order notification failed:', checkoutError)
-      const message = checkoutError instanceof TypeError
-        ? 'Не удалось связаться с сервисом заказов.'
-        : checkoutError instanceof Error ? checkoutError.message : 'Не удалось отправить заказ.'
+      const message = checkoutError?.code === 'permission-denied'
+        ? 'Firebase запретил сохранение заказа. Проверьте вход и опубликуйте firestore.rules.'
+        : checkoutError instanceof TypeError
+          ? 'Не удалось связаться с сервисом заказов.'
+          : checkoutError instanceof Error ? checkoutError.message : 'Не удалось сохранить заказ.'
       setError(`${message} Корзина сохранена, оплата не списана.`)
     } finally {
       setSending(false)
     }
   }
-  if (submitted) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX · {t.telegramOrder}</p><h1>{t.success}</h1><p>{t.successSub}</p>{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>{t.orderNumber}: {completedOrderId}</span><span className="ticket-status">{t.sent}</span></div><Link to="/movies" className="button button-primary">{t.continue}<ArrowRight size={15} /></Link></div></main>
+  if (submitted) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX · {t.telegramOrder}</p><h1>{telegramWarning ? 'Заказ сохранён' : t.success}</h1><p>{telegramWarning ? 'Заказ записан в Firebase; администратор увидит его в панели.' : t.successSub}</p>{telegramWarning && <p className="form-error" role="status">{telegramWarning}</p>}{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>{t.orderNumber}: {completedOrderId}</span><span className="ticket-status">{telegramWarning ? 'СОХРАНЁН' : t.sent}</span></div><Link to="/movies" className="button button-primary">{t.continue}<ArrowRight size={15} /></Link></div></main>
   return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId); const movieTitle = movie ? titleFor(movie, language) : item.movieTitle; return <div className="cart-line" key={item.id}>{(movie?.poster || item.moviePoster) && <img src={movie?.poster || item.moviePoster} alt={movieTitle} />}<div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
       <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
       {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
-    </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" placeholder={t.enterName} autoComplete="off" required /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />{t.paymentNotice}</p></form></section></div></main>
+    </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" placeholder={t.enterName} autoComplete="name" required /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{!user && <p className="order-auth-note">Чтобы сохранить заказ и увидеть его в истории, <Link to="/login">войдите</Link> или <Link to="/register">зарегистрируйтесь</Link>.</p>}{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={!user || cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Заказ сохраняется в Firebase и отправляется администратору в Telegram.</p></form></section></div></main>
 }
 
 function FloatingInput({ label, name, type = 'text', defaultValue = '', placeholder = ' ', ...props }) {
@@ -510,7 +535,15 @@ function AuthPage({ mode }) {
       await signInWithGoogle()
       navigate('/profile')
     } catch (authError) {
-      setError(authError.message || 'Не удалось войти через Google.')
+      if (authError.code === 'auth/operation-not-allowed') {
+        setError('В Firebase Console включите Google в Authentication → Sign-in method.')
+      } else if (authError.code === 'auth/unauthorized-domain') {
+        setError('Добавьте домен сайта в Firebase Authentication → Settings → Authorized domains.')
+      } else if (authError.code === 'auth/popup-blocked') {
+        setError('Разрешите всплывающие окна для сайта и попробуйте ещё раз.')
+      } else {
+        setError(authError.message || 'Не удалось войти через Google.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -524,7 +557,7 @@ function ProfilePage() {
   const { orders } = useOrders()
   if (loading) return <main className="page-shell"><p>Загружаем профиль…</p></main>
   if (!user) return <Navigate to="/login" replace />
-  return <main className="page-shell profile-page"><p className="eyebrow">CINEMAX · ACCOUNT</p><h1>{t.profile}</h1><section className="panel profile-card"><div className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</div><div><h2>{user.name}</h2><p>{user.email}</p><span className="profile-role">{user.role === 'admin' ? 'ADMIN' : 'CINEMAX MEMBER'}</span></div><button className="button button-secondary" onClick={() => signOut()} data-testid="auth-logout"><LogOut size={15} />{t.signOut}</button></section><section className="profile-history"><div><h2>История заказов</h2>{orders.length ? orders.map((order) => <p key={order.id}>Заказ {order.id} · {order.total} сом · {order.status}</p>) : <p>Новые заказы отправляются администратору в Telegram и не сохраняются в истории заказов.</p>}</div><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></section></main>
+  return <main className="page-shell profile-page"><p className="eyebrow">CINEMAX · ACCOUNT</p><h1>{t.profile}</h1><section className="panel profile-card"><div className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</div><div><h2>{user.name}</h2><p>{user.email}</p><span className="profile-role">{user.role === 'admin' ? 'ADMIN' : 'CINEMAX MEMBER'}</span></div><button className="button button-secondary" onClick={() => signOut()} data-testid="auth-logout"><LogOut size={15} />{t.signOut}</button></section><section className="profile-history"><div><h2>История заказов</h2>{orders.length ? orders.map((order) => <p key={order.id}>Заказ {order.orderId || order.id} · {order.total} сом · {order.status === 'new' ? 'Новый' : order.status || 'Новый'}</p>) : <p>Оформленные заказы появятся здесь после сохранения в Firebase.</p>}</div><Link to="/movies" className="button button-primary">{t.browse}<ArrowRight size={15} /></Link></section></main>
 }
 
 function AdminPage() {
