@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -21,6 +21,11 @@ const hasFirebaseConfig = requiredConfig.every((key) => typeof firebaseConfig[ke
 export const firebaseApp = hasFirebaseConfig ? initializeApp(firebaseConfig) : null
 export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null
 export const firestore = firebaseApp ? getFirestore(firebaseApp) : null
+export const firebaseFunctions = firebaseApp ? getFunctions(firebaseApp, 'us-central1') : null
+
+if (import.meta.env.DEV && import.meta.env.VITE_USE_FUNCTIONS_EMULATOR === 'true' && firebaseFunctions) {
+  connectFunctionsEmulator(firebaseFunctions, '127.0.0.1', 5001)
+}
 
 export async function initializeFirebaseAnalytics() {
   if (!firebaseApp || !firebaseConfig.measurementId) return null

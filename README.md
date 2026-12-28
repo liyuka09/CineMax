@@ -67,13 +67,22 @@ npm start
 
 `npm start` запускает frontend и Node.js API одновременно. Если API уже запущен в отдельном терминале командой `npm run server`, используйте `npm run dev`, чтобы запустить только frontend и не занимать порт API повторно. Оставьте нужные терминалы открытыми; остановить процессы можно `Ctrl+C`. Для production-сборки запустите `npm run build`.
 
-Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`. Cloudflare Workers настроен в `wrangler.jsonc`: Worker обрабатывает API чата и Telegram, а статические запросы передаёт в binding `ASSETS`.
+Для production разместите содержимое сборки Vite на хостинге, поддерживающем SPA fallback. Для Netlify используется `netlify.toml`. Cloudflare Workers настроен в `wrangler.jsonc`: Worker обрабатывает Telegram и совместимый API чата, а статические запросы передаёт в binding `ASSETS`.
 
-## ИИ-чат и Cloudflare Workers
+## ИИ-чат и Firebase
 
-Чат обращается к OpenAI-совместимому endpoint `/chat/completions` через серверный маршрут `/api/chat`. Он передаёт последние сообщения беседы и ограниченный список фильмов/сеансов из каталога, ограничивает частоту запросов и не отправляет API-ключ в браузер. Эти данные передаются выбранному AI-провайдеру; не вводите в чат личные и платёжные сведения. Задайте `AI_API_URL` как полный HTTPS URL endpoint (например, адрес вашего AI-провайдера вместе с `/v1/chat/completions`), `AI_MODEL` как имя модели и `AI_API_KEY` как секретный ключ.
+Виджет чата вызывает Firebase Callable Function `chatWithGemini` в регионе `us-central1`. Функция использует официальный Google Gen AI SDK и API взаимодействий `ai.interactions.create()`; ключ Gemini хранится только как Firebase Secret и не попадает в браузер. В Gemini передаются последние сообщения беседы и ограниченный список фильмов/сеансов из каталога. Не вводите в чат личные и платёжные сведения.
 
-Локально добавьте эти переменные в `.env` и запустите `npm start`. Для Cloudflare Worker задайте `AI_API_URL` и `AI_MODEL` в **Settings → Variables and Secrets**, а `AI_API_KEY` — как **Secret**. Для локального Worker preview скопируйте `.dev.vars.example` в `.dev.vars` и заполните значения.
+Для настройки установите Firebase CLI, выполните `firebase login` и выберите проект `cinemax-d823e` (или укажите свой через `.firebaserc`). Подключите план Firebase Blaze, если он требуется для Cloud Functions и вызовов Gemini. Задайте API-ключ из Google AI Studio как секрет и опубликуйте функцию:
+
+```bash
+firebase functions:secrets:set GEMINI_API_KEY
+firebase deploy --only functions
+```
+
+Функция по умолчанию использует модель `gemini-2.5-flash`; при необходимости измените `GEMINI_MODEL` в `functions/index.js` на доступную вашему Gemini API модель. Для локального запуска чата используйте Firebase Functions Emulator: создайте в корне проекта файл `.secret.local` с `GEMINI_API_KEY=...`, задайте `VITE_USE_FUNCTIONS_EMULATOR=true` в `.env`, запустите `firebase emulators:start --only functions` и frontend через `npm run dev`. Эмулятор должен работать в стандартном порту `5001`; `.secret.local` исключён из Git.
+
+Старый маршрут `/api/chat` в Node.js API и Cloudflare Worker остаётся для совместимости, но чат в приложении теперь использует Firebase Function. Если модель `gemini-4-hydrogen` недоступна для вашего ключа, укажите в `functions/index.js` другую модель, поддерживающую Interactions API.
 
 `wrangler.jsonc` задаёт Worker entrypoint `worker/index.js`, каталог assets `./dist`, binding `ASSETS` и SPA fallback. Маршруты `/api/chat` и `/api/telegram/order` обрабатываются Worker; остальные запросы проксируются через `env.ASSETS.fetch(request)`.
 
@@ -95,6 +104,7 @@ Cloudflare Builds могут оставить build command `npm run build` и d
 | `AI_API_URL` | Полный HTTPS URL OpenAI-совместимого endpoint `/chat/completions` |
 | `AI_API_KEY` | Секретный API-ключ AI-провайдера; только серверная переменная |
 | `AI_MODEL` | Имя модели AI-провайдера |
+| `GEMINI_API_KEY` | Секрет Google Gemini для Firebase Function; задаётся через `firebase functions:secrets:set` |
 | `VITE_API_URL` | Базовый URL API; пустое значение использует Vite proxy локально и same-origin Worker в production |
 | `VITE_FIREBASE_API_KEY` | Публичный ключ Firebase Web App |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Домен Firebase Authentication |

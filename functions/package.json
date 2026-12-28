@@ -1,0 +1,13 @@
+{
+  "name": "cinemax-functions",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google/genai": "^1.30.0",
+    "firebase-functions": "^6.4.0"
+  }
+}

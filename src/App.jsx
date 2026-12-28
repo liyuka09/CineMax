@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { httpsCallable } from 'firebase/functions'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowDownWideNarrow, ArrowLeft, ArrowRight, Check, ChevronDown, Clapperboard,
@@ -15,6 +16,7 @@ import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
 import { useAllSessions, useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
 import { getBishkekDate, isUpcomingSession } from './utils/session'
+import { firebaseFunctions } from './firebase'
 
 const words = {
   ru: {
@@ -415,6 +417,9 @@ function CartPage() {
       }
       if (response.status === 502) throw new Error('Telegram не принял заказ. Попробуйте позже.')
       if (response.status === 429) throw new Error('Слишком много попыток. Подождите немного и повторите.')
+      if (response.status === 500 && response.headers.get('content-type')?.includes('text/plain')) {
+        throw new Error('Локальный API заказов не запущен. Выполните npm run server в отдельном терминале.')
+      }
       if (!response.ok) throw new Error(`Сервис заказов вернул ошибку (${response.status}).`)
       if (!clearCart()) {
         setNotificationWarning('Заказ отправлен в Telegram, но не удалось очистить локальную корзину.')
@@ -626,42 +631,21 @@ function ChatBotWidget() {
     setError('')
     setSending(true)
     try {
-      const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-      let response
-      try {
-        response = await fetch(`${apiUrl}/api/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: conversation.slice(-4).map(({ role, content: text }) => ({ role, content: text })),
-            context,
-          }),
-        })
-      } catch {
-        throw new Error(copy.unavailable)
-      }
-      if (!response.ok) {
-        let errorResult
-        try {
-          errorResult = await response.json()
-        } catch {
-          errorResult = null
-        }
-        if (response.status === 503) throw new Error(copy.notConfigured)
-        if (response.status === 429) throw new Error(copy.rateLimited)
-        if (errorResult?.code === 'AI_PROVIDER_LIMIT') throw new Error(copy.providerLimit)
-        throw new Error(copy.failed)
-      }
-      let result
-      try {
-        result = await response.json()
-      } catch {
-        throw new Error(copy.failed)
-      }
-      if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error(copy.failed)
-      setMessages((current) => [...current, { role: 'assistant', content: result.reply.trim() }])
+      if (!firebaseFunctions) throw new Error(copy.notConfigured)
+      const callChat = httpsCallable(firebaseFunctions, 'chatWithGemini')
+      const result = await callChat({
+        messages: conversation.slice(-4).map(({ role, content: text }) => ({ role, content: text })),
+        context,
+      })
+      const reply = result.data?.reply
+      if (typeof reply !== 'string' || !reply.trim()) throw new Error(copy.failed)
+      setMessages((current) => [...current, { role: 'assistant', content: reply.trim() }])
     } catch (requestError) {
-      setError(requestError.message || copy.failed)
+      const code = requestError.code || ''
+      if (code === 'functions/failed-precondition') setError(copy.notConfigured)
+      else if (code === 'functions/resource-exhausted') setError(copy.rateLimited)
+      else if (code === 'functions/unavailable') setError(copy.unavailable)
+      else setError(requestError.message || copy.failed)
     } finally {
       setSending(false)
     }
