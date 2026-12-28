@@ -184,6 +184,7 @@ h1, h2, h3 { font-family: var(--font-display); }
 .snack-heading .section-kicker { margin-bottom: 4px; font-size: 8px; }
 .snack-heading h2 { font-size: 12px; }
 .snack-sparkle { color: var(--accent); }
+.snack-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; padding-right: 3px; }
 .snack-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
 .snack-emoji { width: 31px; height: 31px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 17px; }
 .snack-name { min-width: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
@@ -1008,6 +1009,7 @@ h1, h2, h3 { font-family: var(--font-display); }
 .admin-simple-list > div { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .admin-simple-list > div > span { display: grid; flex: 1; gap: 4px; }
 .admin-simple-list small { color: var(--muted); }
+.snack-admin-emoji { margin-right: 6px; }
 .admin-simple-list > div > button { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: transparent; cursor: pointer; }
 .cashflow-bars { height: 135px; position: relative; inset: auto; margin: 14px 0 8px; }
 .admin-operations-table .admin-no-results { padding: 12px; color: var(--muted); font-size: 10px; }

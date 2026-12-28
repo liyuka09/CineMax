@@ -16,6 +16,7 @@ import AdminDashboard from './pages/AdminDashboard'
 import PasswordInput from './components/ui/PasswordInput'
 import { useAllSessions, useMovies, useOrders, useSessionSeats, useSessions, useSnacks } from './hooks/useFirestoreData'
 import { saveOrder } from './services/firestore'
+import { getSnackEmoji } from './utils/snack'
 import { getBishkekDate, isUpcomingSession } from './utils/session'
 import { firebaseFunctions } from './firebase'
 
@@ -306,7 +307,7 @@ function BookingPage() {
           </section>
           <section className="panel snacks-card">
             <div className="snack-heading"><div><span className="section-kicker">CINEMAX BAR</span><h2>{t.snacks}</h2></div><span className="snack-sparkle"><Sparkles size={16} /></span></div>
-            {snacks.slice(0, 2).map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji" aria-hidden="true">{snack.emoji}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" disabled={cartLoading} onClick={() => { if (!addSnack(snack)) setBookingError('Не удалось сохранить корзину в localStorage.') }} aria-label="Добавить в корзину">+<span>{snack.price}</span></button></div>)}
+            <div className="snack-list">{snacks.map((snack) => <div className="snack-row" key={snack.id}><span className="snack-emoji" aria-hidden="true">{getSnackEmoji(snack)}</span><span className="snack-name"><b>{snack.name}</b><small>{snack.detail}</small></span><button className="snack-add" disabled={cartLoading} onClick={() => { if (!addSnack({ ...snack, emoji: getSnackEmoji(snack) })) setBookingError('Не удалось сохранить корзину в localStorage.') }} aria-label={`Добавить ${snack.name} в корзину`}>+<span>{snack.price}</span></button></div>)}</div>
           </section>
           <div className="secure-note"><span className="secure-icon"><Check size={12} /></span>{t.seatsNotReserved}</div>
         </aside>
@@ -410,8 +411,8 @@ function CartPage() {
         seats: cart.seats.map(({ sessionId, movieId, movieTitle, date, time, hall, seat, price }) => ({
           sessionId, movieId, movieTitle, date, time, hall, seat, price: Number(price),
         })),
-        snacks: cart.snacks.map(({ id, name, price, quantity }) => ({
-          id, name, price: Number(price), quantity: Number(quantity),
+        snacks: cart.snacks.map(({ id, name, emoji, price, quantity }) => ({
+          id, name, emoji: getSnackEmoji({ name, emoji }), price: Number(price), quantity: Number(quantity),
         })),
         total,
         status: 'new',
@@ -464,7 +465,7 @@ function CartPage() {
   if (submitted) return <main className="page-shell success-page"><div className="success-card"><span className="success-check"><Check size={28} /></span><p className="eyebrow">CINEMAX · {t.telegramOrder}</p><h1>{telegramWarning ? 'Заказ сохранён' : t.success}</h1><p>{telegramWarning ? 'Заказ записан в Firebase; администратор увидит его в панели.' : t.successSub}</p>{telegramWarning && <p className="form-error" role="status">{telegramWarning}</p>}{notificationWarning && <p className="form-error" role="status">{notificationWarning}</p>}<div className="ticket-code"><Ticket size={17} /><span>{t.orderNumber}: {completedOrderId}</span><span className="ticket-status">{telegramWarning ? 'СОХРАНЁН' : t.sent}</span></div><Link to="/movies" className="button button-primary">{t.continue}<ArrowRight size={15} /></Link></div></main>
   return <main className="page-shell cart-page"><Link to="/movies" className="back-link"><ArrowLeft size={15} />{t.continue}</Link><div className="page-title"><p className="eyebrow">CINEMAX · CHECKOUT</p><h1>{t.cart}</h1></div><div className="cart-layout"><section className="panel cart-list"><h2>Билеты <span>{cart.seats.length}</span></h2>{cart.seats.length ? cart.seats.map((item) => { const movie = movies.find((film) => film.id === item.movieId); const movieTitle = movie ? titleFor(movie, language) : item.movieTitle; return <div className="cart-line" key={item.id}>{(movie?.poster || item.moviePoster) && <img src={movie?.poster || item.moviePoster} alt={movieTitle} />}<div className="cart-line-info"><b>{movieTitle}</b><span>{item.time} · {item.hall} · {item.seat.replace('-', ' ряд · ')} место</span></div><strong>{item.price} сом</strong><button className="remove-button" onClick={() => removeSeat(item.id)} aria-label={`${t.remove}: ${movieTitle}`}><X size={16} /></button></div> }) : <p className="cart-empty-line">{t.emptyCart} — <Link to="/movies">выберите фильм и сеанс</Link>.</p>}
       <div className="cart-snacks-title"><h2>Снеки <span>{cart.snacks.reduce((sum, item) => sum + item.quantity, 0)}</span></h2><Link to="/" className="text-link">Добавить <ArrowRight size={14} /></Link></div>
-      {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{item.emoji}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
+      {cart.snacks.length ? cart.snacks.map((item) => <div className="snack-cart-line" key={item.id}><span className="snack-emoji">{getSnackEmoji(item)}</span><div><b>{item.name}</b><small>{item.price} сом · шт.</small></div><div className="quantity-control"><button aria-label={t.minus} onClick={() => changeSnackQuantity(item.id, -1)}>−</button><span>{item.quantity}</span><button aria-label={t.plus} onClick={() => changeSnackQuantity(item.id, 1)}>+</button></div><strong>{item.price * item.quantity} сом</strong></div>) : <p className="cart-empty-line">Попкорн, напитки и комбо — добавьте к заказу на странице бронирования.</p>}
     </section><section className="panel payment-panel"><p className="eyebrow">{t.telegramOrder}</p><h2>{t.orderContact}</h2><form onSubmit={submitOrder} className="payment-form" noValidate data-testid="checkout-form"><FloatingInput label={t.name} name="name" placeholder={t.enterName} autoComplete="name" required /><FloatingInput label={t.phone} name="phone" type="tel" autoComplete="tel" required placeholder="+996" />{!user && <p className="order-auth-note">Чтобы сохранить заказ и увидеть его в истории, <Link to="/login">войдите</Link> или <Link to="/register">зарегистрируйтесь</Link>.</p>}{(error || cartError) && <p className="form-error" role="alert">{error || cartError}</p>}<div className="payment-total"><span>{t.total}</span><strong data-testid="cart-total">{total.toLocaleString('ru-RU')} <small>сом</small></strong></div><button className="button button-primary pay-button" type="submit" disabled={!user || cartLoading || sending} data-testid="checkout-submit">{sending ? t.sending : t.pay}<ArrowRight size={16} /></button><p className="payment-safe"><Check size={13} />Заказ сохраняется в Firebase и отправляется администратору в Telegram.</p></form></section></div></main>
 }
 

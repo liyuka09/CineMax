@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { descriptionFor, genreLabel, genresForMovie, normalizeGenres, titleFor } from '../utils/movie'
+import { getSnackEmoji, snackEmojiOptions } from '../utils/snack'
 import { getBishkekDate, getNextShowtime } from '../utils/session'
 import { useAuth, useFirestoreStatus, useLanguage } from '../contexts'
 import { useAllSessions, useHalls, useMovies, useOrders, useSnacks } from '../hooks/useFirestoreData'
@@ -265,19 +266,43 @@ function MovieManagement({ movies, language, onCreate, onEdit, onDetails, onDele
 }
 
 function SnackManagement({ snacks, onSave, onDelete }) {
-  const [form, setForm] = useState({ name: '', detail: '', price: '' })
+  const emptyForm = { name: '', detail: '', price: '', emoji: 'auto' }
+  const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
   const submit = async (event) => {
     event.preventDefault()
     try {
-      await onSave({ name: form.name.trim(), detail: form.detail.trim(), price: Number(form.price) })
-      setForm({ name: '', detail: '', price: '' })
+      const name = form.name.trim()
+      const detail = form.detail.trim()
+      await onSave({
+        name,
+        detail,
+        price: Number(form.price),
+        emoji: form.emoji === 'auto' ? getSnackEmoji({ name, detail }) : form.emoji,
+      })
+      setForm(emptyForm)
       setError('')
     } catch (saveError) {
       setError(saveError.message || 'Не удалось сохранить позицию.')
     }
   }
-  return <section className="admin-panel admin-movie-management"><div className="admin-management-heading"><div><span>КАТАЛОГ</span><h2>Снеки кинотеатра</h2><p>Позиции сохраняются в коллекции snacks Firebase</p></div></div><form onSubmit={submit} className="admin-inline-form"><label>Название<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Описание<input value={form.detail} onChange={(event) => setForm({ ...form, detail: event.target.value })} /></label><label>Цена<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><button className="button button-primary" type="submit" data-testid="admin-add"><Plus size={15} />Добавить позицию</button></form>{error && <p className="form-error" role="alert">{error}</p>}<div className="admin-simple-list">{snacks.map((snack) => <div key={snack.id}><span><b>{snack.name}</b><small>{snack.detail}</small></span><strong>{snack.price} сом</strong><button className="admin-row-actions" onClick={() => onDelete(snack.id)} aria-label={`Удалить ${snack.name}`} data-testid="admin-delete"><Trash2 size={14} /></button></div>)}{!snacks.length && <p className="admin-no-results">В Firebase пока нет снеков. Добавьте первую позицию.</p>}</div></section>
+  return (
+    <section className="admin-panel admin-movie-management">
+      <div className="admin-management-heading"><div><span>КАТАЛОГ</span><h2>Снеки кинотеатра</h2><p>Позиции сохраняются в коллекции snacks Firebase</p></div></div>
+      <form onSubmit={submit} className="admin-inline-form">
+        <label>Название<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+        <label>Описание<input value={form.detail} onChange={(event) => setForm({ ...form, detail: event.target.value })} /></label>
+        <label>Цена<input required type="number" min="0" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
+        <label>Иконка<select value={form.emoji} onChange={(event) => setForm({ ...form, emoji: event.target.value })}>{snackEmojiOptions.map((option) => <option key={option.value} value={option.value}>{option.value === 'auto' ? option.label : `${option.value} ${option.label}`}</option>)}</select></label>
+        <button className="button button-primary" type="submit" data-testid="admin-add"><Plus size={15} />Добавить позицию</button>
+      </form>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="admin-simple-list">
+        {snacks.map((snack) => <div key={snack.id}><span><b><span className="snack-admin-emoji" aria-hidden="true">{getSnackEmoji(snack)}</span>{snack.name}</b><small>{snack.detail}</small></span><strong>{snack.price} сом</strong><button className="admin-row-actions" onClick={() => onDelete(snack.id)} aria-label={`Удалить ${snack.name}`} data-testid="admin-delete"><Trash2 size={14} /></button></div>)}
+        {!snacks.length && <p className="admin-no-results">В Firebase пока нет снеков. Добавьте первую позицию.</p>}
+      </div>
+    </section>
+  )
 }
 
 function createSessionForm() {
@@ -369,7 +394,7 @@ function OperationsTable({ compact = false }) {
               const place = seat.seat ? `ряд/место ${seat.seat}` : ''
               return `${seat.movieTitle || 'Билет'}${showtime ? ` · ${showtime}` : ''}${seat.hall ? ` · ${seat.hall}` : ''}${place ? ` · ${place}` : ''} · ${Number(seat.price || 0).toLocaleString('ru-RU')} сом`
             }),
-            ...(order.snacks || []).map((snack) => `${snack.name || 'Снек'} × ${Number(snack.quantity || 0)} · ${(Number(snack.price || 0) * Number(snack.quantity || 0)).toLocaleString('ru-RU')} сом`),
+            ...(order.snacks || []).map((snack) => `${getSnackEmoji(snack)} ${snack.name || 'Снек'} × ${Number(snack.quantity || 0)} · ${(Number(snack.price || 0) * Number(snack.quantity || 0)).toLocaleString('ru-RU')} сом`),
           ]
           const status = order.status === 'new' ? 'Новый' : order.status || 'Новый'
           return (
